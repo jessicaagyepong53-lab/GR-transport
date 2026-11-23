@@ -1,172 +1,130 @@
-// ─── SHARED ERROR HANDLING & VALIDATION HELPERS ─────────────────────────────
-// Used by every route file so error responses are consistent, and so bad
-// input (missing fields, non-numeric amounts, out-of-range years/weeks,
-// malformed ids, etc.) is rejected with a clear 400 instead of silently
-// producing NaN/undefined values that corrupt totals downstream.
+// ─── SHARED ERROR + VALIDATION HELPERS ───────────────────────────────────────
+// Rebuilt from the project README and from how every route file uses it.
+// Only use this if your original server/utils/errors.js cannot be recovered.
 
-// A thrown AppError always carries an HTTP status code. Anything that is
-// NOT an AppError (a genuine bug, a DB connection drop, etc.) is treated as
-// an unexpected 500 and logged server-side, but the client only ever sees
-// a generic "Internal server error" message for those.
+const MONTH_ORDER = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Throw new AppError('message', statusCode) from anywhere inside a route and it
+// becomes exactly that JSON response: { "error": "message" }.
 class AppError extends Error {
-  constructor(message, statusCode = 400) {
+  constructor(message, statusCode = 500) {
     super(message);
+    this.name = 'AppError';
     this.statusCode = statusCode;
+    this.status = statusCode;
     this.isOperational = true;
   }
 }
 
-// Wraps an async Express route handler so any rejected promise / thrown
-// error is forwarded to next(err) automatically. Without this, an error
-// thrown inside an `async (req, res) => {}` handler would crash the process
-// instead of being caught by Express.
-function asyncHandler(fn) {
-  return function (req, res, next) {
-    Promise.resolve(fn(req, res, next)).catch(next);
-  };
-}
+// Wraps an async route handler so a thrown error / rejected promise reaches
+// Express's error handling instead of crashing the process or hanging the request.
+const asyncHandler = fn => (req, res, next) => {
+  Promise.resolve(fn(req, res, next)).catch(next);
+};
 
-const YEAR_MIN = 2000;
-const YEAR_MAX = 2100;
-const MONTH_ORDER = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
+const isBlank = v => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 
-// Throws if any of `fields` is missing/empty on `body`.
-function requireFields(body, fields) {
-  const missing = fields.filter(f => body[f] === undefined || body[f] === null || body[f] === '');
-  if (missing.length) {
-    throw new AppError(`Missing required field(s): ${missing.join(', ')}`, 400);
-  }
-}
-
-function toYear(value, fieldName = 'year') {
-  const y = parseInt(value, 10);
-  if (!Number.isInteger(y) || String(value).trim() === '' || y < YEAR_MIN || y > YEAR_MAX) {
-    throw new AppError(`${fieldName} must be a valid year between ${YEAR_MIN} and ${YEAR_MAX}`, 400);
-  }
-  return y;
-}
-
-function toWeek(value, fieldName = 'week') {
-  const w = parseInt(value, 10);
-  if (!Number.isInteger(w) || w < 1 || w > 53) {
-    throw new AppError(`${fieldName} must be a whole number between 1 and 53`, 400);
-  }
-  return w;
-}
-
-function toQuarter(value, fieldName = 'quarter') {
-  const q = parseInt(value, 10);
-  if (![1, 2, 3, 4].includes(q)) {
-    throw new AppError(`${fieldName} must be 1, 2, 3, or 4`, 400);
-  }
-  return q;
-}
-
-function toMonth(value, fieldName = 'month') {
-  const m = String(value || '').trim();
-  if (!MONTH_ORDER.includes(m)) {
-    throw new AppError(`${fieldName} must be a 3-letter month abbreviation (Jan-Dec)`, 400);
-  }
-  return m;
-}
-
-// Coerces a value to a finite number. Missing/blank values become 0 unless
-// `required` is set. Throws a clear 400 on anything non-numeric (typos,
-// stray text, empty strings, etc.) instead of letting NaN silently corrupt
-// totals downstream.
-function toNumber(value, fieldName, { required = false, allowNegative = true, min, max } = {}) {
-  if (value === undefined || value === null || value === '') {
-    if (required) throw new AppError(`${fieldName} is required`, 400);
-    return 0;
-  }
-  const n = Number(value);
-  if (!Number.isFinite(n)) {
-    throw new AppError(`${fieldName} must be a valid number`, 400);
-  }
-  if (!allowNegative && n < 0) {
-    throw new AppError(`${fieldName} cannot be negative`, 400);
-  }
-  if (min !== undefined && n < min) {
-    throw new AppError(`${fieldName} must be at least ${min}`, 400);
-  }
-  if (max !== undefined && n > max) {
-    throw new AppError(`${fieldName} must be at most ${max}`, 400);
-  }
+function toInt(value, name) {
+  const n = typeof value === 'number' ? value : Number(String(value ?? '').trim());
+  if (isBlank(value) || !Number.isInteger(n)) throw new AppError(`${name} must be a whole number`, 400);
   return n;
 }
 
-function toTruckId(value, fieldName = 'truckId') {
-  if (typeof value !== 'string' || !value.trim()) {
-    throw new AppError(`${fieldName} is required`, 400);
-  }
-  return value.trim().toUpperCase();
+function toYear(value, name = 'year') {
+  const n = toInt(value, name);
+  if (n < 2000 || n > 2100) throw new AppError(`${name} must be between 2000 and 2100`, 400);
+  return n;
 }
 
-function toObjectId(value, fieldName = 'id') {
-  if (typeof value !== 'string' || !OBJECT_ID_RE.test(value)) {
-    throw new AppError(`${fieldName} is not a valid id`, 400);
-  }
-  return value;
+function toWeek(value, name = 'week') {
+  const n = toInt(value, name);
+  if (n < 1 || n > 53) throw new AppError(`${name} must be between 1 and 53`, 400);
+  return n;
 }
 
-function toDateString(value, fieldName = 'date') {
-  const s = String(value || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(new Date(s).getTime())) {
-    throw new AppError(`${fieldName} must be a valid date in YYYY-MM-DD format`, 400);
+function toQuarter(value, name = 'quarter') {
+  const n = toInt(value, name);
+  if (n < 1 || n > 4) throw new AppError(`${name} must be between 1 and 4`, 400);
+  return n;
+}
+
+// Valid 3-letter month abbreviation (Jan–Dec); returns the canonical spelling.
+function toMonth(value, name = 'month') {
+  const s = String(value ?? '').trim();
+  const found = s.length === 3 ? MONTH_ORDER.find(m => m.toLowerCase() === s.toLowerCase()) : null;
+  if (!found) throw new AppError(`${name} must be a 3-letter month abbreviation (Jan–Dec)`, 400);
+  return found;
+}
+
+// Finite number. Missing/blank → 0, unless { required: true }.
+// Options: allowNegative (default true), min, max, required.
+function toNumber(value, name = 'value', opts = {}) {
+  const { allowNegative = true, min, max, required = false } = opts;
+  if (isBlank(value)) {
+    if (required) throw new AppError(`${name} is required`, 400);
+    return 0;
   }
+  const n = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(n)) throw new AppError(`${name} must be a valid number`, 400);
+  if (!allowNegative && n < 0) throw new AppError(`${name} cannot be negative`, 400);
+  if (min !== undefined && n < min) throw new AppError(`${name} must be at least ${min}`, 400);
+  if (max !== undefined && n > max) throw new AppError(`${name} must be at most ${max}`, 400);
+  return n;
+}
+
+// Truck IDs are trimmed and upper-cased everywhere.
+function toTruckId(value, name = 'truckId') {
+  const s = String(value ?? '').trim().toUpperCase();
+  if (!s) throw new AppError(`${name} is required`, 400);
+  if (s.length > 60) throw new AppError(`${name} is too long`, 400);
   return s;
 }
 
-// Express error-handling middleware — must be registered LAST, after all
-// routes and the SPA fallback. Converts thrown AppErrors, Mongoose errors,
-// malformed-JSON body errors, and anything else into one consistent JSON
-// shape instead of leaking stack traces or an HTML error page.
+// 24-character hex Mongo id.
+function toObjectId(value, name = 'id') {
+  const s = String(value ?? '').trim();
+  if (!/^[0-9a-fA-F]{24}$/.test(s)) throw new AppError(`Invalid ${name}`, 400);
+  return s;
+}
+
+// YYYY-MM-DD that is a real calendar date.
+function toDateString(value, name = 'date') {
+  const s = String(value ?? '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  const real = d && d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  if (!real) throw new AppError(`${name} must be a valid date (YYYY-MM-DD)`, 400);
+  return s;
+}
+
+// One combined "Missing required field(s): a, b" message.
+function requireFields(body, fields) {
+  const src = body && typeof body === 'object' ? body : {};
+  const missing = fields.filter(f => isBlank(src[f]));
+  if (missing.length) throw new AppError(`Missing required field(s): ${missing.join(', ')}`, 400);
+}
+
+// Registered LAST in server/index.js. Every error becomes { "error": "..." }.
 function globalErrorHandler(err, req, res, next) {
-  let status = err.statusCode || 500;
-  let message = err.message || 'Internal server error';
+  if (res.headersSent) return next(err);
+  if (err instanceof AppError) return res.status(err.statusCode).json({ error: err.message });
 
-  // Mongoose validation errors
-  if (err.name === 'ValidationError') {
-    status = 400;
-    message = Object.values(err.errors || {}).map(e => e.message).join('; ') || message;
+  if (err && err.name === 'ValidationError' && err.errors) {
+    const msg = Object.values(err.errors).map(e => e.message).join('; ');
+    return res.status(400).json({ error: msg || 'Validation failed' });
   }
-  // Mongoose cast errors (bad ObjectId, wrong type, etc.)
-  if (err.name === 'CastError') {
-    status = 400;
-    message = `Invalid value for ${err.path}`;
+  if (err && err.name === 'CastError') return res.status(400).json({ error: `Invalid ${err.path || 'value'}` });
+  if (err && err.code === 11000) return res.status(409).json({ error: 'That record already exists' });
+  if (err && (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400 && 'body' in err))) {
+    return res.status(400).json({ error: 'Malformed JSON in request body' });
   }
-  // Mongo duplicate key
-  if (err.code === 11000) {
-    status = 409;
-    message = 'A record with that value already exists';
-  }
-  // express.json() failed to parse the request body
-  if (err.type === 'entity.parse.failed') {
-    status = 400;
-    message = 'Request body is not valid JSON';
-  }
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'Request body too large' });
 
-  if (status >= 500) {
-    console.error('Unhandled error:', err);
-    message = 'Internal server error';
-  }
-
-  res.status(status).json({ error: message });
+  console.error('Unexpected error:', err);
+  res.status(500).json({ error: 'Internal server error' });
 }
 
 module.exports = {
-  AppError,
-  asyncHandler,
-  requireFields,
-  toYear,
-  toWeek,
-  toQuarter,
-  toMonth,
-  toNumber,
-  toTruckId,
-  toObjectId,
-  toDateString,
-  globalErrorHandler,
-  MONTH_ORDER
+  AppError, asyncHandler, globalErrorHandler, MONTH_ORDER,
+  toYear, toWeek, toQuarter, toMonth, toNumber, toTruckId, toObjectId, toDateString, requireFields
 };

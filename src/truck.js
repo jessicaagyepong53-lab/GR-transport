@@ -391,14 +391,71 @@ async function deleteYearEntry() {
 }
 
 // ─── EDIT DRIVER / TRUCK SETTINGS ────────────────────────────────────────────
-function openEditDriverModal() {
-  if (!isAdmin()) return showToast('View only', true);  document.getElementById('truckNameInput').value = TRUCK_ID;  document.getElementById('driverNameInput').value = DATA.drivers[TRUCK_ID] || '';
+let driverDetailsLoaded = false;
+let loadedDriverDetails = { phone: '', license: '', ghanaCard: '' };
+let originalDriverName = '';
+
+function formatPhone(p) {
+  const d = String(p || '').replace(/\D/g, '');
+  return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : (p || '');
+}
+
+function setDriverDetailFields(d) {
+  document.getElementById('driverPhoneInput').value = d.phone ? formatPhone(d.phone) : '';
+  document.getElementById('driverLicenseInput').value = d.license || '';
+  document.getElementById('driverGhanaCardInput').value = d.ghanaCard || '';
+}
+
+// Shown when the name is edited: ask whether it's a different person or a spelling fix.
+function onDriverNameInput() {
+  const name = document.getElementById('driverNameInput').value.trim();
+  const changed = originalDriverName !== '' && name !== '' && name !== originalDriverName;
+  document.getElementById('driverChangeBox').style.display = changed ? 'block' : 'none';
+  if (!changed) {
+    document.querySelectorAll('input[name="driverChange"]').forEach(r => { r.checked = false; });
+    if (driverDetailsLoaded) setDriverDetailFields(loadedDriverDetails);
+  }
+}
+
+// A NEW driver starts with blank details (the old driver's stay on file); a correction keeps them.
+function onDriverChangeChoice() {
+  const choice = document.querySelector('input[name="driverChange"]:checked');
+  if (!driverDetailsLoaded || !choice) return;
+  setDriverDetailFields(choice.value === 'replace' ? {} : loadedDriverDetails);
+}
+
+async function openEditDriverModal() {
+  if (!isAdmin()) return showToast('View only', true);
+  originalDriverName = DATA.drivers[TRUCK_ID] || '';
+  document.getElementById('truckNameInput').value = TRUCK_ID;
+  document.getElementById('driverNameInput').value = originalDriverName;
+  document.getElementById('driverChangeBox').style.display = 'none';
+  document.querySelectorAll('input[name="driverChange"]').forEach(r => { r.checked = false; });
+  document.getElementById('driverFileLink').href = 'driver.html?id=' + encodeURIComponent(TRUCK_ID);
   const cost = DATA.truckCost?.[TRUCK_ID] || {};
   document.getElementById('truckPricePaidInput').value = cost.pricePaid || 0;
   document.getElementById('truckInsuranceInput').value = cost.insurance || 0;
   document.getElementById('truckMaintCostInput').value = cost.maintenanceCost || 0;
   updateTruckTotalPreview();
+
+  // Phone + ID numbers come from the admin-only endpoint. The fields stay locked
+  // until they load, so a failed load can never overwrite saved values with blanks.
+  const detailEls = ['driverPhoneInput', 'driverLicenseInput', 'driverGhanaCardInput'].map(id => document.getElementById(id));
+  driverDetailsLoaded = false;
+  loadedDriverDetails = { phone: '', license: '', ghanaCard: '' };
+  detailEls.forEach(el => { el.value = ''; el.disabled = true; });
   openModal('editDriverModal');
+
+  try {
+    const d = await API.get('/api/drivers/' + encodeURIComponent(TRUCK_ID) + '/details');
+    const cur = d.current || {};
+    loadedDriverDetails = { phone: cur.phone || '', license: cur.licenseNumber || '', ghanaCard: cur.ghanaCardNumber || '' };
+    setDriverDetailFields(loadedDriverDetails);
+    driverDetailsLoaded = true;
+    detailEls.forEach(el => { el.disabled = false; });
+  } catch (err) {
+    showToast('Could not load driver phone/ID details: ' + (err.message || 'error'), true);
+  }
 }
 
 function updateTruckTotalPreview() {
@@ -417,11 +474,24 @@ async function submitDriver() {
   const ins = parseFloat(document.getElementById('truckInsuranceInput').value) || 0;
   const mc = parseFloat(document.getElementById('truckMaintCostInput').value) || 0;
 
+  // Changing the driver name: must say whether it's a new person or a name correction
+  let driverChange;
+  if (originalDriverName !== '' && name !== '' && name !== originalDriverName) {
+    const choice = document.querySelector('input[name="driverChange"]:checked');
+    if (!choice) return showToast('Choose whether this is a new driver or a name correction', true);
+    driverChange = choice.value;
+  }
   const renamed = newName && newName !== TRUCK_ID;
   try {
     await API.put('/api/trucks/' + encodeURIComponent(TRUCK_ID), {
       newTruckId: renamed ? newName : undefined,
       driver: name,
+      driverChange,
+      ...(driverDetailsLoaded && name ? {
+        driverPhone: document.getElementById('driverPhoneInput').value.trim(),
+        driverLicense: document.getElementById('driverLicenseInput').value.trim(),
+        driverGhanaCard: document.getElementById('driverGhanaCardInput').value.trim()
+      } : {}),
       cost: { pricePaid: pp, insurance: ins, maintenanceCost: mc, initialValue: pp + ins + mc }
     });
     if (renamed) {

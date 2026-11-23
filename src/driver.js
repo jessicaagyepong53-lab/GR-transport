@@ -32,6 +32,145 @@ async function loadDriver() {
   renderYearlyChart();
   renderEffChart();
   renderYearTable();
+  loadDriverFile();
+}
+
+// ─── DRIVER ID FILE (ADMIN ONLY) ─────────────────────────────────────────────
+// Viewers only ever see the driver's name above. Phone, licence / Ghana Card
+// numbers, uploaded documents and previous drivers are fetched from an
+// admin-only endpoint, so they never reach a non-admin browser at all.
+let driverFile = null;
+const MAX_DOC_BYTES = 8 * 1024 * 1024;
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function formatPhone(p) {
+  const d = String(p || '').replace(/\D/g, '');
+  return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : (p || '');
+}
+function fmtDate(v) {
+  if (!v) return '—';
+  const d = new Date(v);
+  return isNaN(d) ? '—' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+function fmtSize(n) {
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  return Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+
+async function loadDriverFile() {
+  const section = document.getElementById('driverFile');
+  if (!section) return;
+  if (!(await checkAdmin())) { section.style.display = 'none'; return; }
+  try {
+    driverFile = await API.get(`/api/drivers/${encodeURIComponent(truckId)}/details`);
+  } catch {
+    section.style.display = 'none';
+    return;
+  }
+  section.style.display = '';
+  renderDriverFile();
+}
+
+function fieldsHtml(rec) {
+  const f = (label, v, fmtFn) =>
+    `<div><div class="dfield-label">${label}</div><div class="dfield-value${v ? '' : ' none'}">${v ? esc(fmtFn ? fmtFn(v) : v) : 'Not provided'}</div></div>`;
+  return `<div class="dfields">${f('Phone', rec.phone, formatPhone)}${f("Driver's Licence", rec.licenseNumber)}${f('Ghana Card', rec.ghanaCardNumber)}</div>`;
+}
+
+function docRowHtml(d) {
+  const icon = d.mimeType === 'application/pdf' ? 'fa-file-pdf' : 'fa-file-image';
+  return `<div class="doc-row">
+    <div class="doc-main"><i class="fa-solid ${icon}"></i>
+      <div><div class="doc-label">${esc(d.label)}</div>
+      <div class="doc-meta">${esc(d.originalName)} · ${fmtSize(d.size)} · ${fmtDate(d.uploadedAt)}</div></div></div>
+    <div class="doc-actions">
+      <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener"><i class="fa-solid fa-eye"></i>View</a>
+      <button class="btn btn-danger" onclick="deleteDriverDoc('${esc(d.id)}')" title="Delete document"><i class="fa-solid fa-trash"></i></button>
+    </div></div>`;
+}
+
+function docsHtml(rec) {
+  return `<div class="docs-title">ID Documents</div>` +
+    (rec.documents.length ? rec.documents.map(docRowHtml).join('') : '<div class="empty-note">No documents uploaded.</div>');
+}
+
+function renderDriverFile() {
+  const cur = driverFile.current;
+  const curEl = document.getElementById('currentDriver');
+  if (!cur) {
+    curEl.innerHTML = `<div class="card-header"><span class="card-title"><i class="fa-solid fa-id-card"></i>Current Driver</span></div>
+      <div class="empty-note">No driver is assigned to this truck. Add a driver name from the truck page to start their file.</div>`;
+  } else {
+    const labels = driverFile.labels || ['Other'];
+    curEl.innerHTML = `<div class="card-header"><span class="card-title"><i class="fa-solid fa-id-card"></i>Current Driver</span></div>
+      <div class="dname">${esc(cur.name)}<span class="badge current">Current</span></div>
+      ${fieldsHtml(cur)}
+      ${docsHtml(cur)}
+      <div class="upload-form">
+        <select id="docLabel">${labels.map(l => `<option>${esc(l)}</option>`).join('')}</select>
+        <input type="file" id="docFile" accept="image/jpeg,image/png,image/webp,application/pdf">
+        <button class="btn btn-primary" id="docUploadBtn" onclick="uploadDriverDoc()"><i class="fa-solid fa-upload"></i>Upload</button>
+        <div class="upload-hint">JPG, PNG, WEBP or PDF · max 8 MB per file · up to 10 per driver</div>
+        <div class="upload-msg" id="docMsg"></div>
+      </div>`;
+  }
+
+  const former = driverFile.former || [];
+  document.getElementById('formerDrivers').innerHTML =
+    `<div class="card-header"><span class="card-title"><i class="fa-solid fa-clock-rotate-left"></i>Previous Drivers</span></div>` +
+    (former.length
+      ? former.map(r => `<details class="former-driver">
+          <summary>${esc(r.name)}<span class="badge former">Former driver</span>
+            <span style="color:var(--muted);font-weight:400;font-size:0.8rem;margin-left:10px">until ${fmtDate(r.endDate)}</span></summary>
+          <div class="former-body">${fieldsHtml(r)}${docsHtml(r)}
+            <div style="margin-top:14px"><button class="btn btn-danger" onclick="deleteFormerDriver('${esc(r.id)}', '${esc(r.name).replace(/'/g, '&#39;')}')"><i class="fa-solid fa-trash"></i>Delete this driver's file</button></div>
+          </div>
+        </details>`).join('')
+      : '<div class="empty-note">No previous drivers yet. When you change a truck\'s driver, the old driver\'s details are kept here.</div>');
+}
+
+async function uploadDriverDoc() {
+  const fileEl = document.getElementById('docFile');
+  const msg = document.getElementById('docMsg');
+  const btn = document.getElementById('docUploadBtn');
+  msg.textContent = '';
+  const file = fileEl.files[0];
+  if (!file) { msg.textContent = 'Choose a file first.'; return; }
+  if (file.size > MAX_DOC_BYTES) { msg.textContent = 'That file is too large (max 8 MB).'; return; }
+
+  const fd = new FormData();
+  fd.append('label', document.getElementById('docLabel').value);
+  fd.append('file', file);
+  btn.disabled = true;
+  try {
+    await API.postForm(`/api/drivers/${encodeURIComponent(truckId)}/documents`, fd);
+    await loadDriverFile();
+  } catch (err) {
+    msg.textContent = err.message || 'Upload failed';
+    btn.disabled = false;
+  }
+}
+
+async function deleteDriverDoc(id) {
+  if (!confirm('Delete this document permanently? This cannot be undone.')) return;
+  try {
+    await API.del(`/api/drivers/documents/${encodeURIComponent(id)}`);
+    await loadDriverFile();
+  } catch (err) {
+    alert(err.message || 'Could not delete document');
+  }
+}
+
+async function deleteFormerDriver(id, name) {
+  if (!confirm(`Permanently delete ${name}'s whole file — phone, ID numbers and all uploaded documents?\n\nThis cannot be undone.`)) return;
+  try {
+    await API.del(`/api/drivers/records/${encodeURIComponent(id)}`);
+    await loadDriverFile();
+  } catch (err) {
+    alert(err.message || 'Could not delete driver file');
+  }
 }
 
 function getYears() {

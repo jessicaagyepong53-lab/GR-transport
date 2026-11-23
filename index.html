@@ -237,6 +237,27 @@
   .modal-foot .btn-danger{background:rgba(224,68,58,0.15);border-color:var(--red);color:var(--red);}
   .modal-foot .btn-danger:hover{background:rgba(224,68,58,0.25);}
 
+  /* Manage Drivers (admin) */
+  .md-row{border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,0.015);padding:12px;margin-bottom:10px;}
+  .md-top{display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:center;}
+  .md-id{font-weight:600;font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--accent);}
+  .md-extra{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px;}
+  .md-extra input{font-size:0.78rem !important;padding:7px 10px !important;}
+  .md-change{display:none;margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);font-size:0.76rem;line-height:1.5;color:var(--label);}
+  .md-change label{display:flex !important;gap:8px;align-items:flex-start;text-transform:none !important;letter-spacing:0 !important;font-size:0.76rem !important;font-weight:400 !important;color:var(--label) !important;margin:6px 0 0 !important;cursor:pointer;}
+  .md-change input{width:auto !important;padding:0 !important;margin-top:3px;}
+  .md-link{display:inline-block;margin-top:8px;font-size:0.74rem;color:var(--accent);text-decoration:none;}
+  .md-link:hover{text-decoration:underline;}
+  .md-orph{border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg3);}
+  .md-orph-rec{padding:10px 0 2px;margin-top:8px;border-top:1px solid var(--border);font-size:0.78rem;color:var(--label);line-height:1.6;}
+  .md-orph-rec a{color:var(--accent);text-decoration:none;}
+  .md-orph-rec a:hover{text-decoration:underline;}
+  .md-badge{display:inline-block;font-size:0.6rem;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;padding:2px 8px;border-radius:20px;margin-left:8px;border:1px solid var(--border);color:var(--label);vertical-align:middle;}
+  .md-badge.warn{color:var(--accent);border-color:rgba(245,166,35,0.4);}
+  .md-del{margin-top:6px;padding:5px 12px;border-radius:7px;border:1px solid rgba(224,68,58,0.4);background:transparent;color:var(--red);font-size:0.72rem;font-weight:600;cursor:pointer;}
+  .md-del:hover{background:rgba(224,68,58,0.12);border-color:var(--red);}
+  @media(max-width:600px){.md-top{grid-template-columns:1fr;}.md-extra{grid-template-columns:1fr;}}
+
   /* ── WEEKS STRIP ── */
   .weeks-strip{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px;}
   .weeks-chip{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 16px;min-width:140px;flex:1 1 140px;max-width:220px;transition:border-color 0.2s;}
@@ -589,7 +610,7 @@
   </div>
 
   <div class="modal-overlay" id="manageDriversModal">
-    <div class="modal-box" style="max-width:600px;">
+    <div class="modal-box" style="max-width:760px;">
       <div class="modal-head"><h3><i class="fa-solid fa-id-card"></i>Manage Drivers</h3><button class="modal-close" onclick="closeModal('manageDriversModal')">&times;</button></div>
       <div class="modal-body" id="manageDriversBody"></div>
       <div style="margin:18px 0 0;border-top:1px solid var(--border);padding-top:14px;">
@@ -597,6 +618,10 @@
         <select id="newDriverTruck" style="margin-bottom:8px;"></select>
         <input type="text" id="newDriverName" placeholder="Driver name" style="margin-bottom:8px;">
         <button class="btn-save" onclick="addNewDriverToTruck()"><i class="fa-solid fa-plus"></i> Assign Driver</button>
+      </div>
+      <div style="margin:18px 0 0;border-top:1px solid var(--border);padding-top:14px;">
+        <button type="button" class="mgmt-btn" style="width:100%;" onclick="toggleOrphanedDrivers()"><i class="fa-solid fa-box-archive"></i>Driver files of deleted trucks</button>
+        <div id="orphanedDriversBody" style="display:none;margin-top:12px;"></div>
       </div>
       <div class="modal-foot"><button class="btn-cancel" onclick="closeModal('manageDriversModal')">Close</button><button class="btn-save" onclick="doSaveDrivers()">Save</button></div>
     </div>
@@ -1886,44 +1911,217 @@ function doSaveYears() {
   closeModal('manageYearsModal');
   showToast('Year totals are auto-computed from truck entries. Edit truck/year rows instead.');
 }
-function populateManageDrivers() {
-  if (!DATA.drivers) DATA.drivers = {};
-  document.getElementById('manageDriversBody').innerHTML = Object.keys(DATA.trucks).map(id =>
-    `<div style="display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:center;margin-bottom:8px;">
-      <span style="font-weight:600;font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--accent)">${id}</span>
-      <input type="text" class="md-driver" data-truck="${id}" value="${DATA.drivers[id] || ''}" placeholder="Driver name">
-    </div>`
-  ).join('');
+// ─── MANAGE DRIVERS (admin) ──────────────────────────────────────────────────
+// Names come from DATA.drivers (public). Phone / licence / Ghana Card numbers
+// come from an admin-only endpoint and are never part of the public dashboard data.
+const MD = { original: {}, details: {}, loaded: false };
+
+function mdEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+function mdFormatPhone(p) {
+  const d = String(p || '').replace(/\D/g, '');
+  return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : (p || '');
+}
+function mdNormPhone(v) {
+  let d = String(v || '').trim().replace(/[\s\-().]/g, '');
+  if (d.startsWith('+233')) d = '0' + d.slice(4);
+  else if (d.startsWith('233') && d.length === 12) d = '0' + d.slice(3);
+  else if (/^\d{9}$/.test(d)) d = '0' + d;
+  return d;
+}
+function mdNormText(v) { return String(v || '').trim().toUpperCase().replace(/\s+/g, ' '); }
+function mdNormCard(v) { return String(v || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^GHA-?(\d{9})-?(\d)$/, 'GHA-$1-$2'); }
+
+function mdSetDetails(row, d) {
+  row.querySelector('.md-phone').value = d.phone ? mdFormatPhone(d.phone) : '';
+  row.querySelector('.md-license').value = d.licenseNumber || '';
+  row.querySelector('.md-ghana').value = d.ghanaCardNumber || '';
+}
+function mdRowValues(row) {
+  return {
+    phone: row.querySelector('.md-phone').value.trim(),
+    license: row.querySelector('.md-license').value.trim(),
+    ghana: row.querySelector('.md-ghana').value.trim()
+  };
+}
+
+async function populateManageDrivers() {
+  if (!DATA.drivers) DATA.drivers = {};
+  MD.original = {}; MD.details = {}; MD.loaded = false;
+  const ids = Object.keys(DATA.trucks);
+  ids.forEach(id => { MD.original[id] = DATA.drivers[id] || ''; });
+
+  document.getElementById('manageDriversBody').innerHTML = ids.map((id, i) => `
+    <div class="md-row" data-truck="${mdEsc(id)}">
+      <div class="md-top">
+        <span class="md-id">${mdEsc(id)}</span>
+        <input type="text" class="md-driver" data-truck="${mdEsc(id)}" value="${mdEsc(DATA.drivers[id] || '')}" placeholder="Driver name" oninput="mdNameInput(this)">
+      </div>
+      <div class="md-extra">
+        <input type="tel" class="md-phone" placeholder="Phone e.g. 024 123 4567" autocomplete="off" disabled>
+        <input type="text" class="md-license" placeholder="Licence number" autocomplete="off" disabled>
+        <input type="text" class="md-ghana" placeholder="GHA-123456789-0" autocomplete="off" disabled>
+      </div>
+      <div class="md-change">
+        <div style="font-weight:600;color:var(--text)">You changed the driver name. Is this&hellip;</div>
+        <label><input type="radio" name="mdchg_${i}" value="replace" onchange="mdChangeChoice(this)"><span><b style="color:var(--text)">A new driver</b> &mdash; the previous driver's details and documents are kept as a previous driver.</span></label>
+        <label><input type="radio" name="mdchg_${i}" value="correct" onchange="mdChangeChoice(this)"><span><b style="color:var(--text)">A correction</b> &mdash; same driver, just fixing the name.</span></label>
+      </div>
+      <a class="md-link" href="driver.html?id=${encodeURIComponent(id)}"><i class="fa-solid fa-folder-open"></i> ID documents &amp; previous drivers<span class="md-counts"></span> &rarr;</a>
+    </div>`).join('');
+  resetOrphanedDrivers();
+
+  // Fields stay locked until the details load, so a failed load can never blank saved values on Save.
+  try {
+    MD.details = await API.get('/api/drivers/all/details');
+    MD.loaded = true;
+    document.querySelectorAll('#manageDriversBody .md-row').forEach(row => {
+      const d = MD.details[row.dataset.truck] || {};
+      mdSetDetails(row, d);
+      row.querySelectorAll('.md-extra input').forEach(el => { el.disabled = false; });
+      const bits = [];
+      if (d.documentCount) bits.push(`${d.documentCount} document${d.documentCount === 1 ? '' : 's'}`);
+      if (d.formerCount) bits.push(`${d.formerCount} previous driver${d.formerCount === 1 ? '' : 's'}`);
+      if (bits.length) row.querySelector('.md-counts').textContent = ' (' + bits.join(', ') + ')';
+    });
+  } catch (e) {
+    document.querySelectorAll('#manageDriversBody .md-extra input').forEach(el => { el.placeholder = 'Admin login required'; });
+  }
+}
+
+// Name edited: ask whether it's a different person or a spelling fix
+function mdNameInput(inp) {
+  const row = inp.closest('.md-row');
+  const id = row.dataset.truck;
+  const orig = MD.original[id] || '';
+  const name = inp.value.trim();
+  const changed = orig !== '' && name !== '' && name !== orig;
+  row.querySelector('.md-change').style.display = changed ? 'block' : 'none';
+  if (!changed) {
+    row.querySelectorAll('.md-change input[type=radio]').forEach(r => { r.checked = false; });
+    if (MD.loaded) mdSetDetails(row, MD.details[id] || {});
+  }
+}
+// A NEW driver starts with blank details (the old driver's stay on file); a correction keeps them
+function mdChangeChoice(radio) {
+  if (!MD.loaded) return;
+  const row = radio.closest('.md-row');
+  mdSetDetails(row, radio.value === 'replace' ? {} : (MD.details[row.dataset.truck] || {}));
+}
+
 function populateNewDriverTruckSelect() {
   const sel = document.getElementById('newDriverTruck'); if (!sel) return;
-  sel.innerHTML = Object.keys(DATA.trucks).map(id => `<option value="${id}">${id}</option>`).join('');
+  sel.innerHTML = Object.keys(DATA.trucks).map(id => `<option value="${mdEsc(id)}">${mdEsc(id)}</option>`).join('');
   document.getElementById('newDriverName').value = '';
 }
+// "Assign New Driver": puts the name into that truck's row as a NEW driver (nothing is saved until Save)
 function addNewDriverToTruck() {
   const truckId = document.getElementById('newDriverTruck').value;
   const name = document.getElementById('newDriverName').value.trim();
   if (!truckId || !name) { alert('Select a truck and enter a driver name.'); return; }
-  if (!DATA.drivers) DATA.drivers = {};
-  DATA.drivers[truckId] = name; populateManageDrivers(); populateNewDriverTruckSelect();
+  const row = [...document.querySelectorAll('#manageDriversBody .md-row')].find(r => r.dataset.truck === truckId);
+  if (!row) return;
+  const inp = row.querySelector('.md-driver');
+  inp.value = name;
+  mdNameInput(inp);
+  const newRadio = row.querySelector('.md-change input[value="replace"]');
+  if (row.querySelector('.md-change').style.display === 'block' && newRadio) { newRadio.checked = true; mdChangeChoice(newRadio); }
+  document.getElementById('newDriverName').value = '';
+  row.scrollIntoView({ block: 'nearest' });
 }
+
 async function doSaveDrivers() {
   if (!DATA.drivers) DATA.drivers = {};
+  const updates = [];
+  for (const row of document.querySelectorAll('#manageDriversBody .md-row')) {
+    const truckId = row.dataset.truck;
+    const name = row.querySelector('.md-driver').value.trim();
+    const orig = MD.original[truckId] || '';
+    const nameChanged = name !== orig;
+    const body = { driver: name };
+
+    if (nameChanged && orig && name) {
+      const choice = row.querySelector('.md-change input[type=radio]:checked');
+      if (!choice) { showToast(`${truckId}: choose "A new driver" or "A correction" for the changed name`, true); return; }
+      body.driverChange = choice.value;
+    }
+
+    let detailsChanged = false;
+    if (MD.loaded && name) {
+      const v = mdRowValues(row);
+      const prev = MD.details[truckId] || {};
+      detailsChanged = mdNormPhone(v.phone) !== (prev.phone || '') ||
+        mdNormText(v.license) !== mdNormText(prev.licenseNumber) ||
+        mdNormCard(v.ghana) !== mdNormCard(prev.ghanaCardNumber);
+      if (nameChanged || detailsChanged) {
+        body.driverPhone = v.phone; body.driverLicense = v.license; body.driverGhanaCard = v.ghana;
+      }
+    }
+    if (nameChanged || detailsChanged) updates.push({ truckId, name, body });
+  }
+
   try {
-    const driverUpdates = [];
-    document.querySelectorAll('#manageDriversBody .md-driver').forEach(inp => {
-      const truckId = inp.dataset.truck;
-      const driver = inp.value.trim();
-      DATA.drivers[truckId] = driver;
-      driverUpdates.push({ truckId, driver });
-    });
-    for (const d of driverUpdates) {
-      await API.put('/api/drivers/' + encodeURIComponent(d.truckId), { driver: d.driver });
+    for (const u of updates) {
+      try {
+        await API.put('/api/drivers/' + encodeURIComponent(u.truckId), u.body);
+      } catch (e) { throw new Error(u.truckId + ': ' + e.message); }
+      DATA.drivers[u.truckId] = u.name;
     }
     saveAndRefresh();
-    showToast('Drivers saved to server');
-  } catch(e) { showToast('Failed to save drivers: ' + e.message, true); }
+    showToast(updates.length ? 'Drivers saved to server' : 'No changes to save');
+  } catch (e) { showToast('Failed to save drivers: ' + e.message, true); return; }
   closeModal('manageDriversModal');
+}
+
+// ── Driver files left behind by deleted trucks (admin only; never removed automatically) ──
+function resetOrphanedDrivers() {
+  const b = document.getElementById('orphanedDriversBody');
+  if (b) { b.style.display = 'none'; b.innerHTML = ''; }
+}
+async function toggleOrphanedDrivers() {
+  const b = document.getElementById('orphanedDriversBody');
+  if (b.style.display === 'block') { b.style.display = 'none'; return; }
+  b.style.display = 'block';
+  b.innerHTML = '<div style="color:var(--muted);font-size:0.8rem">Loading&hellip;</div>';
+  await loadOrphanedDrivers();
+}
+async function loadOrphanedDrivers() {
+  const b = document.getElementById('orphanedDriversBody');
+  try {
+    const groups = await API.get('/api/drivers/orphaned/list');
+    b.innerHTML = groups.length
+      ? groups.map(orphanGroupHtml).join('')
+      : '<div style="color:var(--muted);font-size:0.8rem">No driver files from deleted trucks.</div>';
+  } catch (e) {
+    b.innerHTML = `<div style="color:var(--red);font-size:0.8rem">${mdEsc(e.message)}</div>`;
+  }
+}
+function orphanGroupHtml(g) {
+  const badge = g.inTrash
+    ? '<span class="md-badge warn">In Recovery Bin &mdash; restoring the truck reconnects these</span>'
+    : '<span class="md-badge">Truck permanently deleted</span>';
+  return `<div class="md-orph">
+    <div style="font-weight:700;font-family:'JetBrains Mono',monospace;font-size:0.84rem;color:var(--accent)">${mdEsc(g.truckId)}${badge}</div>
+    ${g.records.map(r => {
+      const docs = r.documents.length
+        ? r.documents.map(d => `<a href="${mdEsc(d.url)}" target="_blank" rel="noopener">${mdEsc(d.label)}</a> <span style="color:var(--muted)">(${mdEsc(d.originalName)})</span>`).join(' &middot; ')
+        : '<span style="color:var(--muted)">No documents</span>';
+      return `<div class="md-orph-rec">
+        <b style="color:var(--text)">${mdEsc(r.name)}</b><span class="md-badge">${r.isCurrent ? 'Last driver' : 'Former driver'}</span><br>
+        Phone: ${r.phone ? mdEsc(mdFormatPhone(r.phone)) : '&mdash;'} &middot; Licence: ${r.licenseNumber ? mdEsc(r.licenseNumber) : '&mdash;'} &middot; Ghana Card: ${r.ghanaCardNumber ? mdEsc(r.ghanaCardNumber) : '&mdash;'}<br>
+        Documents: ${docs}<br>
+        <button type="button" class="md-del" onclick="deleteOrphanedRecord('${mdEsc(r.id)}', '${mdEsc(r.name).replace(/'/g, '&#39;')}')"><i class="fa-solid fa-trash"></i> Delete this driver's file</button>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+async function deleteOrphanedRecord(id, name) {
+  if (!confirm(`Permanently delete ${name}'s whole file — phone, ID numbers and all uploaded documents?\n\nThis cannot be undone.`)) return;
+  try {
+    await API.del('/api/drivers/records/' + encodeURIComponent(id));
+    await loadOrphanedDrivers();
+  } catch (e) { showToast('Could not delete: ' + e.message, true); }
 }
 function populateMonthlyEditor() {
   const year = document.getElementById('m_monthlyYear')?.value;

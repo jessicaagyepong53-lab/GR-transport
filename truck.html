@@ -202,7 +202,25 @@
     <label>Truck Name</label>
     <input type="text" id="truckNameInput" placeholder="Truck name (e.g. GR-1234)">
     <label>Driver Name</label>
-    <input type="text" id="driverNameInput" placeholder="Driver name">
+    <input type="text" id="driverNameInput" placeholder="Driver name" oninput="onDriverNameInput()">
+    <div id="driverChangeBox" style="display:none;margin-top:14px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);font-size:0.8rem;line-height:1.55;color:var(--label)">
+      <div style="font-weight:600;color:var(--text);margin-bottom:4px">You changed the driver name. Is this&hellip;</div>
+      <label style="display:flex;gap:9px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:0.8rem;color:var(--label);margin:8px 0 0;cursor:pointer">
+        <input type="radio" name="driverChange" value="replace" onchange="onDriverChangeChoice()" style="width:auto;padding:0;margin-top:3px">
+        <span><b style="color:var(--text)">A new driver</b> &mdash; the previous driver's details and documents are kept under &ldquo;Previous Drivers&rdquo;.</span>
+      </label>
+      <label style="display:flex;gap:9px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:0.8rem;color:var(--label);margin:8px 0 0;cursor:pointer">
+        <input type="radio" name="driverChange" value="correct" onchange="onDriverChangeChoice()" style="width:auto;padding:0;margin-top:3px">
+        <span><b style="color:var(--text)">A correction</b> &mdash; same driver, I'm just fixing the name.</span>
+      </label>
+    </div>
+    <label>Driver Phone Number</label>
+    <input type="tel" id="driverPhoneInput" placeholder="e.g. 024 123 4567" autocomplete="off">
+    <label>Driver's Licence Number</label>
+    <input type="text" id="driverLicenseInput" placeholder="Licence number" autocomplete="off">
+    <label>Ghana Card Number</label>
+    <input type="text" id="driverGhanaCardInput" placeholder="GHA-123456789-0" autocomplete="off">
+    <p style="margin-top:12px;font-size:0.78rem"><a id="driverFileLink" href="driver.html" style="color:var(--accent);text-decoration:none"><i class="fa-solid fa-folder-open"></i> ID documents &amp; previous drivers &rarr;</a></p>
     <label>Amount Paid (GHS)</label>
     <input type="number" id="truckPricePaidInput" value="0" oninput="updateTruckTotalPreview()">
     <label>Insurance Fee (GHS)</label>

@@ -6,6 +6,8 @@ const WeeklyEntry = require('../models/WeeklyEntry');
 const ExpenseBreakdown = require('../models/ExpenseBreakdown');
 const Trash = require('../models/Trash');
 const { requireAdmin, touchLastSaved } = require('../middleware/auth');
+const { parseDetails, hasAnyDetail } = require('../utils/driverIds');
+const { syncDriver, renameTruckRecords } = require('../utils/driverRecords');
 const { asyncHandler, AppError, requireFields, toYear, toTruckId, toNumber, toDateString } = require('../utils/errors');
 
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -119,6 +121,8 @@ router.post('/', requireAdmin, asyncHandler(async (req, res) => {
   requireFields(req.body, ['truckId']);
   const truckId = toTruckId(req.body.truckId);
   const driver = req.body.driver ? String(req.body.driver).trim() : '';
+  const driverDetails = parseDetails(req.body);
+  if (!driver && hasAnyDetail(driverDetails)) throw new AppError('Enter a driver name before adding phone or ID details', 400);
   const cost = req.body.cost
     ? parseCost(req.body.cost)
     : { initialValue: 0, pricePaid: 0, insurance: 0, maintenanceCost: 0 };
@@ -148,6 +152,7 @@ router.post('/', requireAdmin, asyncHandler(async (req, res) => {
   if (driver) sheetNotes.push(`Driver: ${driver}${startDate ? ` (started ${startDate})` : ''}.`);
 
   const truck = await Truck.create({ truckId, driver, cost, endOfTerm, purchaseYear, startDates, sheetNotes });
+  await syncDriver(truckId, '', driver, 'replace', driverDetails);
 
   // ── Always create the year sheet(s) so the truck shows up in Weekly Entry,
   //    the Year Spreadsheet, Reports and the dashboard from day one. ──
@@ -190,6 +195,13 @@ router.put('/:id', requireAdmin, asyncHandler(async (req, res) => {
   const truck = await Truck.findOne({ truckId: req.params.id });
   if (!truck) throw new AppError('Truck not found', 404);
 
+  // Validate driver details up front so a bad value can't leave a half-applied rename
+  const driverDetails = parseDetails(req.body);
+  const driverChange = req.body.driverChange === 'correct' ? 'correct' : 'replace';
+  const oldDriverName = truck.driver || '';
+  const nextDriverName = driver !== undefined ? String(driver).trim() : oldDriverName;
+  if (!nextDriverName && hasAnyDetail(driverDetails)) throw new AppError('Enter a driver name before adding phone or ID details', 400);
+
   // Handle rename
   if (newTruckId !== undefined) {
     const cleanId = toTruckId(newTruckId, 'newTruckId');
@@ -201,6 +213,7 @@ router.put('/:id', requireAdmin, asyncHandler(async (req, res) => {
       await YearEntry.updateMany({ truckId: oldId }, { truckId: cleanId });
       await MonthlyEntry.updateMany({ truckId: oldId }, { truckId: cleanId });
       await WeeklyEntry.updateMany({ truckId: oldId }, { truckId: cleanId });
+      await renameTruckRecords(oldId, cleanId);
       truck.truckId = cleanId;
     }
   }
@@ -225,6 +238,9 @@ router.put('/:id', requireAdmin, asyncHandler(async (req, res) => {
   if (endOfTerm !== undefined) truck.endOfTerm = endOfTerm;
 
   await truck.save();
+  if (driver !== undefined || Object.keys(driverDetails).length) {
+    await syncDriver(truck.truckId, oldDriverName, truck.driver || '', driverChange, driverDetails);
+  }
   await touchLastSaved();
   res.json(truck);
 }));
