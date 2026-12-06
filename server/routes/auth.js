@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const jwt = require('jsonwebtoken');
-const { getAdminPin } = require('../middleware/auth');
+const { getAdminPin, setAdminCookie, isAdminSessionActive } = require('../middleware/auth');
 const { asyncHandler, AppError } = require('../utils/errors');
 const {
   assertNotLocked,
@@ -12,18 +12,6 @@ const {
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-jwt-secret';
 const COOKIE_NAME = 'gr_auth';
-const isProduction = process.env.NODE_ENV === 'production';
-
-function setAuthCookie(res, payload) {
-  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '24h' });
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: 'lax',
-    maxAge: 24 * 60 * 60 * 1000,
-    path: '/'
-  });
-}
 
 // POST /api/auth/verify — verify admin PIN (rate-limited: 3 tries, then a
 // 15-minute lockout. If locked out AGAIN after that (another 3 wrong tries),
@@ -47,7 +35,7 @@ router.post('/verify', asyncHandler(async (req, res) => {
   }
 
   await recordSuccess(identifier);
-  setAuthCookie(res, { isAdmin: true });
+  setAdminCookie(res, { isAdmin: true });
   res.json({ success: true, message: 'Admin access granted' });
 }));
 
@@ -57,10 +45,26 @@ router.get('/status', (req, res) => {
     const token = req.cookies[COOKIE_NAME];
     if (!token) return res.json({ isAdmin: false });
     const decoded = jwt.verify(token, JWT_SECRET);
-    res.json({ isAdmin: decoded.isAdmin === true });
+    res.json({ isAdmin: decoded.isAdmin === true && isAdminSessionActive(decoded) });
   } catch {
     // Missing/expired/invalid token just means "not logged in" — not a server error.
     res.json({ isAdmin: false });
+  }
+});
+
+// POST /api/auth/refresh — extend the session after recent user activity.
+router.post('/refresh', (req, res) => {
+  try {
+    const token = req.cookies[COOKIE_NAME];
+    if (!token) return res.status(401).json({ error: 'Admin authentication required' });
+    const decoded = jwt.verify(token, JWT_SECRET);
+    if (decoded.isAdmin !== true || !isAdminSessionActive(decoded)) {
+      return res.status(401).json({ error: 'Admin authentication required' });
+    }
+    setAdminCookie(res, { isAdmin: true });
+    return res.json({ success: true });
+  } catch {
+    return res.status(401).json({ error: 'Admin authentication required' });
   }
 });
 

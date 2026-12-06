@@ -174,8 +174,13 @@ async function submitMixerPin() {
   try {
     await API.post('/api/mixer-auth/verify', { pin });
     isAdmin = true;
+    localStorage.removeItem('gr_mixer_logged_out');
+    localStorage.setItem('gr_mixer_last_activity', String(Date.now()));
     closeMixerPinModal();
     updateAuthUI();
+    if (typeof window.refreshStandaloneMixerAuth === 'function') {
+      window.refreshStandaloneMixerAuth();
+    }
     showToast('Logged in', 'success');
   } catch (err) {
     error.textContent = err.message || 'Invalid PIN';

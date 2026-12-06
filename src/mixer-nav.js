@@ -236,6 +236,10 @@
           const response = await fetch('/api/mixer-auth/verify', { method:'POST', headers:{'Content-Type':'application/json'}, credentials:'include', body:JSON.stringify({ pin: input.value.trim() }) });
           const data = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(data.error || 'Invalid mixer PIN');
+          localStorage.removeItem(MIXER_LOGOUT_KEY);
+          mixerLastActivity = Date.now();
+          mixerLastRefresh = Date.now();
+          localStorage.setItem(MIXER_ACTIVITY_KEY, String(mixerLastActivity));
           close();
           window.location.reload();
         } catch (err) { error.textContent = err.message; input.select(); }
@@ -251,6 +255,81 @@
     input.focus();
   }
 
+  const MIXER_IDLE_TIMEOUT = 30 * 60 * 1000;
+  const MIXER_ACTIVITY_KEY = 'gr_mixer_last_activity';
+  const MIXER_LOGOUT_KEY = 'gr_mixer_logged_out';
+  let mixerAdmin = false;
+  let mixerLastActivity = 0;
+  let mixerLastRefresh = 0;
+  let mixerIdleTimerStarted = false;
+
+  function expireMixerSession() {
+    if (!mixerAdmin) return;
+    mixerAdmin = false;
+    localStorage.setItem(MIXER_LOGOUT_KEY, String(Date.now()));
+    fetch('/api/mixer-auth/logout', { method: 'POST', credentials: 'include', keepalive: true })
+      .then(() => location.reload())
+      .catch(err => {
+        console.error('Failed to clear the Equipment Hire session cookie:', err);
+        location.reload();
+      });
+  }
+
+  function startMixerIdleLogout() {
+    if (mixerIdleTimerStarted) return;
+    mixerIdleTimerStarted = true;
+    const storedActivity = Number(localStorage.getItem(MIXER_ACTIVITY_KEY));
+    mixerLastActivity = Number.isFinite(storedActivity) && storedActivity > 0
+      ? storedActivity
+      : Date.now();
+    localStorage.setItem(MIXER_ACTIVITY_KEY, String(mixerLastActivity));
+
+    window.setInterval(() => {
+      if (mixerAdmin && Date.now() - mixerLastActivity >= MIXER_IDLE_TIMEOUT) {
+        expireMixerSession();
+      }
+    }, 15000);
+
+    const recordActivity = () => {
+      if (!mixerAdmin) return;
+      if (Date.now() - mixerLastActivity >= MIXER_IDLE_TIMEOUT) {
+        expireMixerSession();
+        return;
+      }
+      if (Date.now() - mixerLastActivity < 1000) return;
+      mixerLastActivity = Date.now();
+      localStorage.setItem(MIXER_ACTIVITY_KEY, String(mixerLastActivity));
+      if (Date.now() - mixerLastRefresh >= 5 * 60 * 1000) {
+        mixerLastRefresh = Date.now();
+        fetch('/api/mixer-auth/refresh', { method: 'POST', credentials: 'include' })
+          .then(response => {
+            if (response.status === 401) {
+              mixerAdmin = false;
+              refreshStandaloneMixerAuth();
+              return;
+            }
+            if (!response.ok) throw new Error(`Session refresh failed (${response.status})`);
+          })
+          .catch(err => console.error('Failed to refresh the Equipment Hire session:', err));
+      }
+    };
+
+    ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'].forEach(eventName => {
+      document.addEventListener(eventName, recordActivity, { passive: true });
+    });
+    window.addEventListener('storage', event => {
+      if (event.key === MIXER_ACTIVITY_KEY) {
+        const timestamp = Number(event.newValue);
+        if (Number.isFinite(timestamp) && timestamp > mixerLastActivity) {
+          mixerLastActivity = timestamp;
+        }
+      } else if (event.key === MIXER_LOGOUT_KEY && event.newValue) {
+        mixerAdmin = false;
+        location.reload();
+      }
+    });
+  }
+
   async function refreshStandaloneMixerAuth() {
     const button = document.getElementById('mixerNavAuthBtn');
     if (!button) return;
@@ -258,13 +337,18 @@
       const response = await fetch('/api/mixer-auth/status', { credentials: 'include' });
       const data = await response.json();
       if (data.isAdmin) {
+        mixerAdmin = true;
+        startMixerIdleLogout();
         button.innerHTML = '<i class="fa-solid fa-right-from-bracket"></i><span>Equipment Hire Logout</span>';
         button.classList.add('logged-in');
         button.onclick = async () => {
           await fetch('/api/mixer-auth/logout', { method: 'POST', credentials: 'include' });
+          mixerAdmin = false;
+          localStorage.setItem(MIXER_LOGOUT_KEY, String(Date.now()));
           window.location.reload();
         };
       } else {
+        mixerAdmin = false;
         button.innerHTML = '<i class="fa-solid fa-lock"></i><span>Equipment Hire Login</span>';
         button.classList.remove('logged-in');
         button.onclick = () => {

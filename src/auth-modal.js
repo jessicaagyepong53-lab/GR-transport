@@ -13,7 +13,81 @@ async function refreshAdminStatus() {
     window._isAdminCached = false;
   }
   updateAdminUI();
+  if (window._isAdminCached) startAdminIdleLogout();
   return window._isAdminCached;
+}
+
+const ADMIN_IDLE_TIMEOUT = 30 * 60 * 1000;
+const ADMIN_ACTIVITY_KEY = 'gr_admin_last_activity';
+const ADMIN_LOGOUT_KEY = 'gr_admin_logged_out';
+let adminLastActivity = 0;
+let adminLastRefresh = 0;
+let adminIdleTimerStarted = false;
+
+function expireAdminSession() {
+  if (!window._isAdminCached) return;
+  window._isAdminCached = false;
+  localStorage.setItem(ADMIN_LOGOUT_KEY, String(Date.now()));
+  updateAdminUI();
+  fetch('/api/auth/logout', { method: 'POST', credentials: 'include', keepalive: true })
+    .catch(err => console.error('Failed to clear the admin session cookie:', err));
+}
+
+function startAdminIdleLogout() {
+  if (adminIdleTimerStarted) return;
+  adminIdleTimerStarted = true;
+  const storedActivity = Number(localStorage.getItem(ADMIN_ACTIVITY_KEY));
+  adminLastActivity = Number.isFinite(storedActivity) && storedActivity > 0
+    ? storedActivity
+    : Date.now();
+  localStorage.setItem(ADMIN_ACTIVITY_KEY, String(adminLastActivity));
+
+  const checkIdle = () => {
+    if (window._isAdminCached && Date.now() - adminLastActivity >= ADMIN_IDLE_TIMEOUT) {
+      expireAdminSession();
+    }
+  };
+  window.setInterval(checkIdle, 15000);
+
+  const recordActivity = () => {
+    if (!window._isAdminCached) return;
+    if (Date.now() - adminLastActivity >= ADMIN_IDLE_TIMEOUT) {
+      expireAdminSession();
+      return;
+    }
+    if (Date.now() - adminLastActivity < 1000) return;
+    adminLastActivity = Date.now();
+    localStorage.setItem(ADMIN_ACTIVITY_KEY, String(adminLastActivity));
+    if (Date.now() - adminLastRefresh >= 5 * 60 * 1000) {
+      adminLastRefresh = Date.now();
+      fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'include'
+      }).then(async response => {
+        if (response.status === 401) {
+          await refreshAdminStatus();
+          return;
+        }
+        if (!response.ok) throw new Error(`Session refresh failed (${response.status})`);
+      }).catch(err => console.error('Failed to refresh the admin session:', err));
+    }
+  };
+
+  ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'].forEach(eventName => {
+    document.addEventListener(eventName, recordActivity, { passive: true });
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === ADMIN_ACTIVITY_KEY) {
+      const timestamp = Number(event.newValue);
+      if (Number.isFinite(timestamp) && timestamp > adminLastActivity) {
+        adminLastActivity = timestamp;
+      }
+    } else if (event.key === ADMIN_LOGOUT_KEY && event.newValue) {
+      window._isAdminCached = false;
+      updateAdminUI();
+      location.reload();
+    }
+  });
 }
 
 function updateAdminUI() {
@@ -56,6 +130,7 @@ async function handleLogout() {
   try {
     await API.post('/api/auth/logout', {});
     window._isAdminCached = false;
+    localStorage.setItem(ADMIN_LOGOUT_KEY, String(Date.now()));
     location.reload();
   } catch { /* ignore */ }
 }
@@ -125,6 +200,10 @@ async function submitPin() {
   try {
     await verifyPin(pin);
     window._isAdminCached = true;
+    localStorage.removeItem(ADMIN_LOGOUT_KEY);
+    adminLastActivity = Date.now();
+    adminLastRefresh = Date.now();
+    localStorage.setItem(ADMIN_ACTIVITY_KEY, String(adminLastActivity));
     closePinModal();
     location.reload();
   } catch (err) {

@@ -20,14 +20,44 @@ const COOKIE_NAME = 'mixerAuthToken';
 const MIXER_JWT_SECRET = process.env.MIXER_JWT_SECRET || 'change-this-mixer-secret';
 const MIXER_PIN = process.env.MIXER_PIN || '';
 
+function setMixerAuthCookie(res) {
+  const token = jwt.sign({ scope: 'mixer-admin' }, MIXER_JWT_SECRET, { expiresIn: '30m' });
+  res.cookie(COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/api/mixer-auth'
+  });
+}
+
+function isMixerSessionActive(decoded) {
+  return Number.isFinite(decoded.iat)
+    && Date.now() - decoded.iat * 1000 < 30 * 60 * 1000;
+}
+
 router.get('/status', (req, res) => {
   try {
     const token = req.cookies[COOKIE_NAME];
     if (!token) return res.json({ isAdmin: false });
-    jwt.verify(token, MIXER_JWT_SECRET);
-    res.json({ isAdmin: true });
+    const decoded = jwt.verify(token, MIXER_JWT_SECRET);
+    res.json({ isAdmin: isMixerSessionActive(decoded) });
   } catch {
     res.json({ isAdmin: false });
+  }
+});
+
+router.post('/refresh', (req, res) => {
+  try {
+    const token = req.cookies[COOKIE_NAME];
+    if (!token) return res.status(401).json({ error: 'Equipment Hire login required' });
+    const decoded = jwt.verify(token, MIXER_JWT_SECRET);
+    if (!isMixerSessionActive(decoded)) {
+      return res.status(401).json({ error: 'Equipment Hire login required' });
+    }
+    setMixerAuthCookie(res);
+    return res.json({ success: true });
+  } catch {
+    return res.status(401).json({ error: 'Equipment Hire login required' });
   }
 });
 
@@ -57,13 +87,7 @@ router.post('/verify', async (req, res, next) => {
     }
 
     await recordSuccess(identifier);
-    const token = jwt.sign({ scope: 'mixer-admin' }, MIXER_JWT_SECRET, { expiresIn: '30d' });
-    res.cookie(COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    setMixerAuthCookie(res);
     res.json({ success: true });
   } catch (err) {
     next(err);
@@ -71,7 +95,7 @@ router.post('/verify', async (req, res, next) => {
 });
 
 router.post('/logout', (req, res) => {
-  res.clearCookie(COOKIE_NAME);
+  res.clearCookie(COOKIE_NAME, { path: '/api/mixer-auth' });
   res.json({ success: true });
 });
 
@@ -84,7 +108,10 @@ function requireMixerAdmin(req, res, next) {
   try {
     const token = req.cookies[COOKIE_NAME];
     if (!token) return next(new AppError('Equipment Hire login required', 401));
-    jwt.verify(token, MIXER_JWT_SECRET);
+    const decoded = jwt.verify(token, MIXER_JWT_SECRET);
+    if (!isMixerSessionActive(decoded)) {
+      return next(new AppError('Equipment Hire login required', 401));
+    }
     next();
   } catch {
     next(new AppError('Equipment Hire login required', 401));

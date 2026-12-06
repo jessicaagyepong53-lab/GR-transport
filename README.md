@@ -16,7 +16,7 @@ A self-hosted web dashboard for tracking a truck-transport business: weekly inco
 
 ### Access model
 
-The system has exactly one admin role, unlocked with a single PIN (`/api/auth/verify`). Logged-out visitors get a **read-only** view — inputs are disabled and admin-only buttons are hidden via the `data-admin-only` / `data-admin-input` attributes, enforced client-side in `auth-modal.js` / `auth.js` and server-side via `requireAdmin` middleware on every write route. If the PIN is lost, it can be reset with a separate `RECOVERY_KEY` environment variable (`POST /api/settings/pin/reset`).
+The system has exactly one admin role, unlocked with a single PIN (`/api/auth/verify`). The admin login is held in a browser-session cookie and expires after 30 minutes without activity. User activity refreshes the session, and the server rejects expired sessions. Closing the browser ends the session; closing just a tab may not while the browser remains open. Logged-out visitors get a **read-only** view — inputs are disabled and admin-only buttons are hidden via the `data-admin-only` / `data-admin-input` attributes, enforced client-side in `auth-modal.js` / `auth.js` and server-side via `requireAdmin` middleware on every write route. If the PIN is lost, it can be reset with a separate `RECOVERY_KEY` environment variable (`POST /api/settings/pin/reset`).
 
 ---
 
@@ -26,7 +26,7 @@ The system has exactly one admin role, unlocked with a single PIN (`/api/auth/ve
 |---|---|
 | Backend | Node.js, Express 4 |
 | Database | MongoDB via Mongoose |
-| Auth | JWT stored in an httpOnly cookie, single shared admin PIN |
+| Auth | JWT in an httpOnly browser-session cookie, single shared admin PIN, 30-minute inactivity timeout |
 | Frontend | Plain HTML/CSS/JS (no build step), Chart.js for charts |
 | File uploads | Multer (in-memory, stored as binary in MongoDB) |
 | Security middleware | Helmet (CSP), CORS, cookie-parser |
@@ -136,7 +136,7 @@ All endpoints are mounted under `/api`. Endpoints that create/update/delete data
 
 | Resource | Base path | Notes |
 |---|---|---|
-| Auth | `/api/auth` | `POST /verify`, `GET /status`, `POST /logout` |
+| Auth | `/api/auth` | `POST /verify`, `GET /status`, `POST /refresh` (extends an active session), `POST /logout` |
 | Trucks | `/api/trucks` | CRUD trucks, plus `/:.id/years` for per-year gross/exp/weeks |
 | Weekly | `/api/weekly` | Per-truck weekly entries; also exposes `/ranges`, `/compare`, `/current-vs-range` for the range-vs-baseline widgets |
 | Monthly | `/api/monthly` | Fleet-level monthly rollups; `/bulk/:year` replaces a whole year at once |
@@ -285,6 +285,10 @@ Mixer PIN login (`POST /api/mixer-auth/verify`) and mixer PIN reset
 Truck Dashboard's own login/reset, under their own `mixerlogin` /
 `mixerpinreset` scopes — so none of the four lockout counters (`login`,
 `pinreset`, `mixerlogin`, `mixerpinreset`) can ever interfere with each other.
+Both login cookies are browser-session cookies and expire after 30 minutes
+without activity. User activity refreshes the session, which is also enforced
+by the server. Closing the browser ends the session; closing only a tab may
+not while the browser remains open.
 
 ### 10.3 API overview
 
@@ -297,7 +301,7 @@ Truck Dashboard's own login/reset, under their own `mixerlogin` /
 | POST/DELETE | `/api/contracts/:id/payments` | Add/remove a payment on the ledger; `paymentStatus` recalculates automatically |
 | PUT | `/api/contracts/:id/return` | Records condition + deposit refund in one step (see §10.5) |
 | GET | `/api/contracts/clients/history` | Per-client aggregation, powers `mixer-clients.html` (see §10.6) |
-| POST/GET | `/api/mixer-auth` | `/verify`, `/status`, `/logout` — separate PIN from the Truck Dashboard |
+| POST/GET | `/api/mixer-auth` | `/verify`, `/status`, `/refresh` (extends an active session), `/logout` — separate PIN from the Truck Dashboard |
 | GET/PUT/POST | `/api/mixer-settings` | PIN management, recovery PIN, `/pin/reset` |
 | GET/POST/DELETE | `/api/mixer-recovery` | Soft-delete recovery bin for equipment/contracts |
 

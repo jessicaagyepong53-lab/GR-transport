@@ -5,6 +5,21 @@ const { AppError } = require('../utils/errors');
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-jwt-secret';
 const COOKIE_NAME = 'gr_auth';
 
+function setAdminCookie(res, payload) {
+  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '30m' });
+  res.cookie(COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/'
+  });
+}
+
+function isAdminSessionActive(decoded) {
+  return Number.isFinite(decoded.iat)
+    && Date.now() - decoded.iat * 1000 < 30 * 60 * 1000;
+}
+
 // Middleware: require admin JWT cookie for mutations.
 // Uses next(new AppError(...)) instead of writing the response directly so
 // every 401 from this middleware goes through the same global error handler
@@ -14,7 +29,7 @@ function requireAdmin(req, res, next) {
     const token = req.cookies[COOKIE_NAME];
     if (!token) return next(new AppError('Admin authentication required', 401));
     const decoded = jwt.verify(token, JWT_SECRET);
-    if (decoded.isAdmin) return next();
+    if (decoded.isAdmin && isAdminSessionActive(decoded)) return next();
     return next(new AppError('Admin authentication required', 401));
   } catch {
     // Expired/invalid/malformed token — same "please log in" response either way
@@ -75,4 +90,12 @@ async function getLastSaved() {
   }
 }
 
-module.exports = { requireAdmin, getAdminPin, setAdminPin, touchLastSaved, getLastSaved };
+module.exports = {
+  requireAdmin,
+  getAdminPin,
+  setAdminPin,
+  touchLastSaved,
+  getLastSaved,
+  setAdminCookie,
+  isAdminSessionActive
+};

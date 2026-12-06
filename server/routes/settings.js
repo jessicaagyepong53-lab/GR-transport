@@ -1,9 +1,8 @@
 const router = require('express').Router();
 const fs = require('fs');
 const path = require('path');
-const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { requireAdmin, getAdminPin, setAdminPin } = require('../middleware/auth');
+const { requireAdmin, getAdminPin, setAdminPin, setAdminCookie } = require('../middleware/auth');
 const ReferenceFile = require('../models/ReferenceFile');
 const Trash = require('../models/Trash');
 const AppSettings = require('../models/AppSettings');
@@ -16,10 +15,6 @@ const {
   getClientIdentifier,
   formatDuration
 } = require('../middleware/rateLimit');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-jwt-secret';
-const COOKIE_NAME = 'gr_auth';
-const isProduction = process.env.NODE_ENV === 'production';
 
 const allowedMimeTypes = new Set([
   'image/jpeg',
@@ -148,14 +143,7 @@ router.post('/pin/reset', asyncHandler(async (req, res) => {
   await setAdminPin(newPin);
 
   // Grant admin cookie after successful reset
-  const token = jwt.sign({ isAdmin: true }, JWT_SECRET, { expiresIn: '24h' });
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: 'lax',
-    maxAge: 24 * 60 * 60 * 1000,
-    path: '/'
-  });
+  setAdminCookie(res, { isAdmin: true });
   res.json({ success: true, message: 'PIN has been reset' });
 }));
 
