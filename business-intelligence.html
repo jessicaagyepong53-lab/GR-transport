@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Business Intelligence | GR-Transport</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0a0c10;--bg2:#111418;--bg3:#181c24;--card:#1a1f2b;--border:#252d3d;--accent:#f5a623;--green:#2de08a;--red:#e0443a;--blue:#4a9eff;--text:#e8ecf4;--muted:#6b7a96;--label:#9aa4b8;}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh}
+    body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(rgba(245,166,35,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(245,166,35,.02) 1px,transparent 1px);background-size:40px 40px}
+    .wrapper{position:relative;z-index:1;max-width:1450px;padding:30px;margin:0 auto}
+    .page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:22px;margin-bottom:22px}
+    .brand{display:flex;align-items:center;gap:15px}
+    .brand-icon{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,var(--blue),var(--green));display:grid;place-items:center;color:#fff;font-size:21px}
+    h1,.section-title,.report-title{font-family:'Bebas Neue',sans-serif;letter-spacing:2px}
+    h1{font-size:2.5rem;line-height:1;background:linear-gradient(135deg,var(--blue),#fff);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .subtitle{color:var(--muted);font-size:.8rem;letter-spacing:1px;text-transform:uppercase;margin-top:5px}
+    .top-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .button,.select,.input,.textarea{font:inherit}
+    .button{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--label);text-decoration:none;font-size:.82rem;font-weight:700;cursor:pointer;transition:.18s}
+    .button:hover{border-color:var(--accent);color:var(--accent)}
+    .button.primary{background:var(--accent);border-color:var(--accent);color:#17120a}
+    .button.primary:hover{background:#ffb940}
+    .button.danger:hover{border-color:var(--red);color:var(--red)}
+    .button:disabled{opacity:.55;cursor:wait}
+    .privacy-note,.notice{display:flex;align-items:flex-start;gap:10px;border:1px solid rgba(74,158,255,.25);border-radius:10px;background:rgba(74,158,255,.06);color:var(--label);padding:13px 15px;font-size:.8rem;line-height:1.55;margin-bottom:18px}
+    .privacy-note i{color:var(--blue);margin-top:2px}
+    .notice{display:none;border-color:rgba(224,68,58,.35);background:rgba(224,68,58,.08);color:#ffb3af}
+    .notice.show{display:flex}
+    .locked{display:none;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:28px;text-align:center;line-height:1.6}
+    .locked i{font-size:2rem;color:var(--accent);margin-bottom:12px}
+    .centre{display:none}
+    .grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(330px,.95fr);gap:18px;align-items:start}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:21px;margin-bottom:18px;min-width:0}
+    .section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+    .section-title{font-size:1.3rem}
+    .section-title i{color:var(--accent);font-family:initial;margin-right:8px}
+    .hint{font-size:.76rem;color:var(--muted);line-height:1.5}
+    .field{display:flex;flex-direction:column;gap:6px;min-width:0}
+    .field label{font-size:.68rem;letter-spacing:.8px;text-transform:uppercase;font-weight:700;color:var(--muted)}
+    .input,.select,.textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:7px;background:var(--bg3);color:var(--text);font-size:.84rem}
+    .textarea{min-height:84px;resize:vertical;line-height:1.5}
+    .input:focus,.select:focus,.textarea:focus{outline:none;border-color:var(--accent)}
+    .spellcheck-hint{margin-top:7px}
+    .proofread-panel{margin-top:9px;padding:11px 12px;border:1px solid rgba(74,158,255,.25);border-radius:8px;background:rgba(74,158,255,.05);color:var(--label);font-size:.77rem;line-height:1.55}
+    .proofread-panel[hidden]{display:none}
+    .proofread-panel p{margin:0}
+    .proofread-issues{margin:8px 0 0;padding-left:20px}
+    .proofread-issues li{margin:5px 0}
+    .proofread-panel .button{margin-top:9px}
+    .assistant-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+    .assistant-actions{display:flex;flex-direction:column;gap:8px}
+    .answer-panel{border:1px solid var(--border);border-radius:8px;padding:14px;margin-top:12px;background:var(--bg3)}
+    .answer-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:7px}
+    .answer-panel h3{font-size:.84rem}
+    .answer-panel p{font-size:.8rem;line-height:1.6;color:var(--label);margin:7px 0}
+    .answer-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .spreadsheet-viewer{width:96vw;height:94vh;max-width:none;max-height:none;padding:22px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text)}
+    .spreadsheet-viewer::backdrop{background:rgba(0,0,0,.78)}
+    .spreadsheet-viewer-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+    .spreadsheet-viewer-header h2{font-size:1.15rem;overflow-wrap:anywhere}
+    .spreadsheet-viewer-content{height:calc(100% - 58px);overflow:auto;padding:14px 2px}
+    .spreadsheet-viewer-content h4{margin:20px 0 8px;color:var(--accent)}
+    .spreadsheet-viewer-content .table-wrap{overflow:auto;max-width:100%;margin-bottom:20px}
+    .spreadsheet-viewer-content .report-table{min-width:760px;font-size:.82rem}
+    .spreadsheet-viewer-content .report-table th{position:sticky;top:0;z-index:1}
+    .answer-panel .report-table th{background:#214b68;color:#fff}
+    .answer-panel .report-table td{background:#222c3a;border-color:#485568;color:#f1f5fb}
+    .answer-panel .report-table tbody tr:nth-child(even) td{background:#2a3748}
+    .answer-limit{font-size:.72rem;color:var(--muted);margin-top:7px}
+    .generated-image-preview{margin:12px 0 0}
+    .generated-image-preview img{display:block;width:min(100%,720px);height:auto;margin:0 auto;border:1px solid var(--border);border-radius:8px}
+    .navigation-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:10px 0}
+    .navigation-link{display:flex;flex-direction:column;gap:4px;padding:11px;border:1px solid var(--border);border-radius:8px;color:var(--text);text-decoration:none}
+    .navigation-link:hover{border-color:var(--accent)}
+    .navigation-link span{font-size:.72rem;color:var(--muted);line-height:1.45}
+    .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:18px}
+    .form-grid .wide{grid-column:1/-1}
+    .period-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .check-row{display:flex;align-items:center;gap:9px;color:var(--label);font-size:.82rem;margin-top:16px}
+    .check-row input{accent-color:var(--accent)}
+    .comparison-fields{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+    .comparison-fields.open{display:grid}
+    .report-search{margin:0 0 11px}
+    .category-tabs{display:flex;gap:7px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px}
+    .category-tab{white-space:nowrap;border:1px solid var(--border);background:var(--bg3);color:var(--label);padding:7px 10px;border-radius:20px;cursor:pointer;font-size:.72rem;font-weight:700}
+    .category-tab.active{border-color:var(--accent);color:var(--accent);background:rgba(245,166,35,.08)}
+    .report-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:360px;overflow:auto;padding-right:2px}
+    .report-choice{padding:10px 11px;text-align:left;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--label);cursor:pointer;font-size:.76rem;line-height:1.35}
+    .report-choice:hover,.report-choice.selected{border-color:var(--blue);color:var(--text)}
+    .report-choice.selected{background:rgba(74,158,255,.08)}
+    .selected-report{color:var(--blue);font-size:.78rem;font-weight:700;margin-top:12px}
+    .generate-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;flex-wrap:wrap}
+    .status{font-size:.77rem;color:var(--muted);min-height:20px}
+    .status.working{color:var(--blue)}
+    .status.working::before{content:'';display:inline-block;width:11px;height:11px;margin-right:8px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:assistant-spin .8s linear infinite}
+    .answer-completion{padding:9px 11px;border:1px solid rgba(45,224,138,.25);border-radius:7px;background:rgba(45,224,138,.06);color:var(--green);font-size:.77rem;font-weight:700;margin-bottom:12px}
+    @keyframes assistant-spin{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){.status.working::before{animation:none;border-right-color:currentColor}}
+    .history-toolbar{display:grid;grid-template-columns:1fr 180px;gap:8px;margin-bottom:12px}
+    .history-list{display:flex;flex-direction:column;gap:8px;max-height:490px;overflow:auto}
+    .history-item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;background:var(--bg3);border:1px solid var(--border);border-radius:9px;padding:10px}
+    .assistant-history-item{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+    .assistant-history-open{display:flex;flex-direction:column;gap:5px;min-width:0;padding:4px;border:0;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+    .assistant-history-open strong{font-size:.76rem;line-height:1.4;overflow-wrap:anywhere}
+    .assistant-history-open span{font-size:.66rem;color:var(--muted)}
+    .assistant-history-open:hover strong{color:var(--accent)}
+    .assistant-history-delete{width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+    .assistant-history-delete:hover{border-color:var(--red);color:var(--red)}
+    .assistant-history-actions{display:flex;justify-content:space-between;gap:8px;margin-top:10px}
+    .assistant-history-actions .button{padding:7px 9px;font-size:.7rem}
+    .history-check{accent-color:var(--accent)}
+    .history-title{font-size:.82rem;font-weight:700;line-height:1.35}
+    .history-meta{font-size:.68rem;color:var(--muted);margin-top:4px}
+    .history-actions{display:flex;gap:5px}
+    .icon-button{width:31px;height:31px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--label);cursor:pointer}
+    .icon-button:hover{border-color:var(--accent);color:var(--accent)}
+    .history-empty{color:var(--muted);font-size:.82rem;padding:14px 0}
+    #historyTitle{scroll-margin-top:12px}
+    #reportPreview{display:none}
+    .preview-header{display:flex;justify-content:space-between;gap:15px;align-items:flex-start;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:15px;margin-bottom:16px}
+    .report-document{max-width:1180px;margin:18px auto;background:#fff;color:#172436;border:1px solid #dce5ec;border-radius:10px;padding:30px;box-shadow:0 12px 36px rgba(0,0,0,.18)}
+    .report-cover{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:42px;min-height:460px;padding:38px 42px;border-radius:8px;background:linear-gradient(130deg,#102b46 0%,#173e5d 68%,#087f83 145%);color:#fff}
+    .report-cover::after{content:'';position:absolute;z-index:-1;top:-115px;right:-70px;width:330px;height:330px;border:1px solid rgba(99,224,211,.25);border-radius:50%;box-shadow:0 0 0 34px rgba(99,224,211,.035),0 0 0 72px rgba(99,224,211,.025)}
+    .report-cover-brand{display:flex;align-items:center;gap:12px}
+    .report-brand-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(99,224,211,.55);border-radius:10px;color:#72e0d1;font-weight:700;letter-spacing:1px}
+    .report-brand-text{display:flex;flex-direction:column;gap:3px}
+    .report-brand-text strong{font-size:.85rem;letter-spacing:1.5px}
+    .report-brand-text span{color:#c4d5e0;font-size:.68rem;letter-spacing:.7px}
+    .report-classification{margin-left:auto;padding:7px 10px;border:1px solid rgba(255,255,255,.25);border-radius:20px;color:#e3edf3;font-size:.64rem;letter-spacing:.7px;text-transform:uppercase}
+    .report-cover-main{max-width:780px}
+    .report-kicker{color:#72e0d1;font-size:.72rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}
+    .report-title{font-family:Georgia,'Times New Roman',serif;color:#16344e;font-size:2.2rem;line-height:1.16;letter-spacing:0}
+    .report-cover .report-title{max-width:760px;margin-top:12px;color:#fff;font-size:clamp(2.4rem,5vw,3.8rem);line-height:1.08}
+    .report-cover-caption{max-width:620px;margin-top:16px;color:#d4e2eb;font-size:.95rem;line-height:1.65}
+    .report-request{margin-top:12px;color:#d4e2eb;font-size:.82rem;line-height:1.6;overflow-wrap:anywhere}
+    .report-request strong{color:#72e0d1}
+    .report-cover-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+    .report-cover-meta>div{display:flex;flex-direction:column;gap:7px;padding-top:12px;border-top:1px solid rgba(255,255,255,.26);min-width:0}
+    .report-cover-meta span{color:#a9c2d1;font-size:.62rem;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+    .report-cover-meta strong{color:#fff;font-size:.78rem;line-height:1.5;overflow-wrap:anywhere}
+    .preview-actions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin:14px 0 6px}
+    .metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:15px 0}
+    .metric-card{background:#f2f6f9;border:1px solid #d7e1e9;border-top:3px solid #0b8b88;border-radius:8px;padding:14px}
+    .metric-label{color:#526779;font-size:.66rem;font-weight:700;letter-spacing:.7px;text-transform:uppercase}
+    .metric-value{font-family:'JetBrains Mono',monospace;color:#153b59;font-size:1.12rem;font-weight:700;margin-top:8px;overflow-wrap:anywhere}
+    .metric-note{font-size:.7rem;color:#53687a;line-height:1.5;margin-top:7px}
+    .report-empty{color:#526779;font-size:.88rem}
+    .report-section{margin-top:30px;break-inside:auto}
+    .report-section h3{font-family:Georgia,'Times New Roman',serif;font-size:1.16rem;color:#183d5a;letter-spacing:0;border-left:4px solid #0b8b88;border-bottom:1px solid #dce5ec;padding:3px 0 9px 11px;margin-bottom:13px;break-after:avoid-page}
+    .report-section p,.report-section li{font-size:.9rem;line-height:1.75;color:#344b5d;margin:8px 0}
+    .report-section ul{padding-left:22px}
+    .table-wrap{overflow:auto}
+    .report-table{border-collapse:collapse;width:100%;font-size:.78rem;margin-top:11px}
+    .report-table th,.report-table td{padding:10px 11px;border-bottom:1px solid #dce5ec;text-align:left;white-space:normal;vertical-align:top}
+    .report-table th{color:#fff;background:#173e5d;text-transform:uppercase;font-size:.66rem;letter-spacing:.65px}
+    .report-table td{color:#263f53}
+    .report-table tbody tr:nth-child(even) td{background:#f1f6f9}
+    .report-table tbody td:first-child{font-weight:600}
+    .framework-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+    .framework-block{background:#edf7f6;border:1px solid #cce5e2;border-radius:8px;padding:12px}
+    .framework-block strong{display:block;color:#087f83;font-size:.74rem;margin-bottom:6px}
+    .framework-block span{color:#3f596b;font-size:.78rem;line-height:1.55}
+    .assumption{border-left:3px solid #d99418;padding:9px 12px;background:#fff7e6;color:#604a23;margin:8px 0;line-height:1.55}
+    .toast{position:fixed;right:20px;bottom:20px;z-index:1200;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:11px 15px;color:var(--text);display:none;max-width:min(440px,90vw);font-size:.8rem}
+    .toast.show{display:block}
+    @media(max-width:1100px){
+      .grid{grid-template-columns:minmax(0,1fr)}
+      .wrapper{padding:24px}
+      .report-document{padding:32px}
+      .history-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .report-list{max-height:300px}
+    }
+    @media(max-width:650px){
+      .wrapper{padding:18px 12px}
+      .card{padding:16px}
+      .form-grid,.period-grid,.comparison-fields.open{grid-template-columns:1fr}
+      .form-grid .wide{grid-column:auto}
+      .assistant-row{grid-template-columns:minmax(0,1fr)}
+      .history-toolbar,.report-list{grid-template-columns:minmax(0,1fr)}
+      .page-header{align-items:flex-start}
+      .top-actions{width:100%}
+      .top-actions .button{flex:1 1 130px}
+      h1{font-size:2rem}
+      .report-document{margin:12px 0;padding:20px 14px}
+      .report-title{font-size:1.75rem}
+      .report-cover{min-height:0;padding:24px 18px;gap:28px}
+      .report-cover .report-title{font-size:2.15rem}
+      .report-cover-meta{grid-template-columns:1fr;gap:10px}
+      .report-cover-brand{flex-wrap:wrap}
+      .preview-header{display:block}
+      .preview-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+      .preview-actions .button{width:100%;padding:10px 8px}
+      .report-section{margin-top:20px}
+      .table-wrap{max-width:100%;-webkit-overflow-scrolling:touch}
+      .report-table{min-width:560px;font-size:.72rem}
+      .history-item{grid-template-columns:auto minmax(0,1fr);align-items:start}
+      .history-title,.history-meta{overflow-wrap:anywhere}
+      .history-actions{grid-column:2;flex-wrap:wrap}
+      .generate-row{align-items:stretch}
+      .generate-row .button{width:100%}
+    }
+    @media(max-width:380px){
+      .wrapper{padding:14px 8px}
+      .card{padding:14px}
+      .brand{gap:10px}
+      .brand-icon{width:40px;height:40px}
+      h1{font-size:1.75rem}
+      .report-document{padding:18px 12px}
+      .preview-actions{grid-template-columns:1fr}
+    }
+    @page{
+      size:auto;
+      margin:17mm 15mm 20mm;
+      @bottom-left{content:"GR-Transport | Confidential";color:#526174;font:8pt 'DM Sans',sans-serif;border-top:.5pt solid #dce5ec;padding-top:3mm}
+      @bottom-right{content:"Page " counter(page);color:#526174;font:8pt 'DM Sans',sans-serif;border-top:.5pt solid #dce5ec;padding-top:3mm}
+    }
+    @media print{
+      html,.report-document,.report-document *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body,body::before{background:#fff!important;color:#111!important}
+      body.has-nav .wrapper,.wrapper{margin:0!important;padding:0!important;max-width:none!important}
+      #siteNav,#navToggle,.page-header,.privacy-note,.config-card,.history-card,.toast,.preview-actions,.answer-panel{display:none!important}
+      .centre{display:block!important}
+      #reportPreview{display:block!important;background:#fff!important;border:0!important;padding:0!important;margin:0!important;max-width:none!important;box-shadow:none!important}
+      body.print-report .centre{display:block!important}
+      body.print-report #centre .grid{display:none!important}
+      body.print-report #reportPreview{display:block!important;position:static!important;visibility:visible!important}
+      body.print-report #reportPreview *{visibility:visible!important}
+      .report-document{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#fff!important;color:#172436!important;box-shadow:none!important}
+      .report-cover{min-height:0!important;margin:0!important;padding:16mm!important;border-radius:0!important;break-after:page;page-break-after:always}
+      .report-title,.report-section h3{color:#1e3958}
+      .report-cover .report-title{color:#fff}
+      .report-cover-meta span{color:#c5d8e2}
+      .report-cover-meta strong,.report-brand-text strong{color:#fff}
+      .report-brand-text span,.report-cover-caption{color:#e0e9ef}
+      .report-classification{color:#fff}
+      .report-meta,.report-section p,.report-section li,.report-table td{color:#344b5d}
+      .metric-card{background:#f2f6f9!important;border-color:#d7e1e9!important;border-top-color:#0b8b88!important;color:#263649!important;box-shadow:none!important}
+      .metric-label,.metric-value{color:#183d5a}
+      .metric-note,.framework-block span{color:#435c6e}
+      .framework-block{background:#edf7f6!important;border-color:#cce5e2!important;color:#263649!important}
+      .framework-block strong{color:#087f83}
+      .assumption{background:#fff7e6!important;border-left-color:#d99418;color:#604a23}
+      .table-wrap{overflow:visible!important}
+      .report-table{font-size:9pt}
+      .report-table th{background:#1e3958!important;color:#fff!important}
+      .report-table tbody tr:nth-child(even) td{background:#f1f5f9}
+      .report-table thead{display:table-header-group}
+      .report-table tr{break-inside:avoid;page-break-inside:avoid}
+      canvas{max-width:100%!important}
+      body.print-answer #reportPreview,body.print-answer .grid aside{display:none!important}
+      body.print-answer .grid{display:block!important}
+      body.print-answer .config-card#assistantCard{display:block!important;background:#fff!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0 auto!important;max-width:900px}
+      body.print-answer #assistantCard>:not(#answerPanel){display:none!important}
+      body.print-answer #answerPanel{display:block!important;background:#fff!important;border:0!important;padding:0!important;color:#111!important}
+      body.print-answer #answerPanel h3,body.print-answer #answerPanel p,body.print-answer #answerPanel td,body.print-answer #answerPanel th,body.print-answer #answerPanel .answer-limit{color:#111!important}
+      body.print-answer #answerPanel .report-table th{background:#1e3958!important;color:#fff!important}
+      body.print-answer #answerPanel .report-table td{background:#fff!important;color:#111!important}
+      body.print-answer #answerPanel .table-wrap{overflow:visible!important}
+      body.print-answer #answerPanel .report-table{font-size:9pt}
+      body.print-answer #printAnswer,body.print-answer #viewSpreadsheet,body.print-answer #closeAnswer{display:none!important}
+    }
+  </style>
+</head>
+<body>
+  <main class="wrapper">
+    <header class="page-header">
+      <div class="brand">
+        <div class="brand-icon"><i class="fa-solid fa-brain"></i></div>
+        <div><h1>Business Intelligence</h1><div class="subtitle">Private, data-led management reporting</div></div>
+      </div>
+      <div class="top-actions">
+        <a class="button" href="reports.html"><i class="fa-solid fa-arrow-left"></i>Reports</a>
+        <button class="button" id="historyJump"><i class="fa-solid fa-clock-rotate-left"></i>Report History</button>
+      </div>
+    </header>
+
+    <div class="privacy-note"><i class="fa-solid fa-shield-halved"></i><span>AI answers use the system guide and relevant administrator-authorized records. Questions, relevant record summaries, and spelling checks are sent only to the local Ollama model on this server; nothing is sent to an external AI service. Reports remain evidence-based and disclose missing data.</span></div>
+    <div class="notice" id="notice" role="alert" aria-live="assertive"></div>
+    <div class="locked" id="locked"><i class="fa-solid fa-lock"></i><h2>Administrator access required</h2><p>Business Intelligence contains financial and client information. Sign in with the Dashboard administrator account using the sidebar Login button, then reload this page.</p></div>
+
+    <div class="centre" id="centre">
+      <div class="grid">
+        <div>
+          <section class="card config-card" id="assistantCard">
+            <div class="section-heading"><h2 class="section-title"><i class="fa-solid fa-wand-magic-sparkles"></i>Ask the Reporting Assistant</h2></div>
+            <p class="hint">Ask about any GR-Transport page, dashboard KPI or Pulse, weekly/year spreadsheet, reports, fleet or Equipment Hire performance, driver history, saved reports, and recovery records. A truck/year spreadsheet request returns its annual row and every weekly entry, plus that year’s monthly, expense, salary, and tax sheets. Use View Spreadsheet to open the result in a large-screen view. You can also ask it to create an image; image prompts run only on the local model. Uploaded file contents, driver ID images, and private security settings are not indexed. It can explain figures, compare periods, and guide you through pages; it cannot edit records. Missing data is identified rather than guessed.</p>
+            <div class="assistant-row" style="margin-top:11px">
+              <textarea class="textarea" id="prompt" spellcheck="true" lang="en" autocorrect="on" autocapitalize="sentences" aria-describedby="promptSpellcheckHint proofreadStatus" placeholder="e.g. Show the 26 (Mr. Tang) spreadsheet for 2026. Create an image of a blue truck at sunrise."></textarea>
+              <div class="assistant-actions">
+                <button class="button" id="interpretButton"><i class="fa-solid fa-wand-magic-sparkles"></i>Interpret report request</button>
+                <button class="button" id="askButton"><i class="fa-solid fa-magnifying-glass"></i>Ask about records</button>
+              </div>
+            </div>
+            <p class="hint spellcheck-hint" id="promptSpellcheckHint">The local AI checks spelling and grammar after you pause typing. Review its suggestions before applying them. Browser spell-check is also available.</p>
+            <section class="proofread-panel" id="proofreadPanel" hidden aria-live="polite">
+              <p id="proofreadStatus" role="status"></p>
+              <ul class="proofread-issues" id="proofreadIssues" hidden></ul>
+              <button class="button" id="applyProofread" type="button" hidden>Apply corrected text</button>
+            </section>
+            <div class="status" id="assistantStatus" aria-live="polite"></div>
+            <section class="answer-panel" id="answerPanel" hidden aria-live="polite"></section>
+          </section>
+
+          <section class="card config-card">
+            <div class="section-heading"><h2 class="section-title"><i class="fa-solid fa-file-circle-check"></i>Choose a Report</h2></div>
+            <input class="input report-search" id="reportSearch" type="search" placeholder="Search reports by name…">
+            <div class="category-tabs" id="categoryTabs"></div>
+            <div class="report-list" id="reportList"></div>
+            <div class="selected-report" id="selectedReport"></div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="period">Reporting period</label>
+                <select class="select" id="period">
+                  <option value="daily">Daily</option><option value="weekly">Weekly</option>
+                  <option value="monthly" selected>Monthly</option><option value="quarterly">Quarterly</option>
+                  <option value="half-yearly">Half-yearly</option><option value="annually">Annually</option>
+                  <option value="custom">Custom date range</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="businessUnit">Report business unit</label>
+                <select class="select" id="businessUnit">
+                  <option value="fleet" selected>Fleet Transport — trucks only</option>
+                  <option value="equipment">Equipment Hire only</option>
+                  <option value="all">Combined — both business units</option>
+                </select>
+                <span class="hint">Each report uses the selected unit only. Choose combined only when you want both.</span>
+              </div>
+              <div class="field">
+                <label>Report dates</label>
+                <div class="period-grid">
+                  <input class="input" type="date" id="startDate" aria-label="Report start date">
+                  <input class="input" type="date" id="endDate" aria-label="Report end date">
+                </div>
+              </div>
+              <div class="field">
+                <label for="product">Product, service or unit</label>
+                <select class="select" id="product"><option value="all">All available services</option></select>
+              </div>
+              <div class="field">
+                <label for="detail">Report detail</label>
+                <select class="select" id="detail">
+                  <option value="brief">Brief</option><option value="standard">Standard</option><option value="detailed" selected>Detailed</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="branch">Branch</label>
+                <select class="select" id="branch" disabled><option>No branch records in system</option></select>
+              </div>
+            </div>
+
+            <label class="check-row"><input type="checkbox" id="compareEnabled" checked> Compare against the immediately preceding period</label>
+            <div class="comparison-fields open" id="comparisonFields">
+              <div class="field"><label for="comparisonStart">Comparison start</label><input class="input" type="date" id="comparisonStart"></div>
+              <div class="field"><label for="comparisonEnd">Comparison end</label><input class="input" type="date" id="comparisonEnd"></div>
+            </div>
+            <div class="generate-row">
+              <span class="hint">Reports use records available to your administrator account.</span>
+              <button class="button primary" id="generateButton"><i class="fa-solid fa-chart-line"></i>Generate Report</button>
+            </div>
+            <div class="status" id="generationStatus" aria-live="polite"></div>
+          </section>
+        </div>
+
+        <aside>
+          <section class="card history-card" id="assistantHistoryPanel">
+            <div class="section-heading">
+              <h2 class="section-title"><i class="fa-solid fa-comments"></i>Chat History</h2>
+              <button class="icon-button" id="newAssistantChat" type="button" title="Start a new chat" aria-label="Start a new chat"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+            </div>
+            <input class="input report-search" id="assistantHistorySearch" type="search" placeholder="Search past questions…">
+            <div class="history-list" id="assistantHistoryList"><div class="history-empty">Loading saved questions…</div></div>
+            <div class="assistant-history-actions">
+              <button class="button" id="loadMoreAssistantHistory" type="button" hidden>Load older</button>
+              <button class="button" id="clearAssistantHistory" type="button">Clear history</button>
+            </div>
+          </section>
+          <section class="card history-card" id="historyPanel">
+            <div class="section-heading"><h2 class="section-title" id="historyTitle" tabindex="-1"><i class="fa-solid fa-clock-rotate-left"></i>Report History</h2></div>
+            <div class="history-toolbar">
+              <input class="input" id="historySearch" type="search" placeholder="Search saved reports…">
+              <select class="select" id="historyCategory"><option value="">All categories</option></select>
+              <input class="input" id="historyStart" type="date" aria-label="Reporting period begins">
+              <input class="input" id="historyEnd" type="date" aria-label="Reporting period ends">
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="button" id="compareHistory" disabled><i class="fa-solid fa-code-compare"></i>Compare selected</button></div>
+            <div class="history-list" id="historyList"><div class="history-empty">Loading reports…</div></div>
+          </section>
+        </aside>
+      </div>
+
+      <article class="card report-document" id="reportPreview" aria-live="polite"></article>
+    </div>
+  </main>
+  <dialog class="spreadsheet-viewer" id="spreadsheetViewer" aria-labelledby="spreadsheetViewerTitle">
+    <div class="spreadsheet-viewer-header">
+      <h2 id="spreadsheetViewerTitle">Truck Year Spreadsheet</h2>
+      <button class="button" id="closeSpreadsheetViewer" type="button"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Close</button>
+    </div>
+    <div class="spreadsheet-viewer-content" id="spreadsheetViewerContent"></div>
+  </dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="src/api.js"></script>
+  <script src="src/auth-modal.js"></script>
+  <script src="src/nav.js"></script>
+  <script src="src/business-intelligence.js"></script>
+</body>
+</html>

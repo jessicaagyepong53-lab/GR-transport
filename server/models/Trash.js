@@ -1,12 +1,11 @@
 const mongoose = require('mongoose');
 
-// Soft-deleted items (trucks, year entries, weekly entries, salary payments,
-// reference files). Kept for 30 days so they can be restored from the Recovery
-// Bin, then MongoDB removes them automatically (TTL index on expiresAt).
+// Soft-deleted items are kept for 30 days so they can be restored from the
+// Recovery Bin, then MongoDB removes them automatically (TTL index on expiresAt).
 const RETENTION_DAYS = 30;
 
 const trashSchema = new mongoose.Schema({
-  type: { type: String, required: true },      // truck | yearEntry | weeklyEntry | salaryPayment | referenceFile
+  type: { type: String, required: true },      // truck | yearEntry | weeklyEntry | salaryPayment | referenceFile | generatedReport
   label: { type: String, default: '' },        // what the Recovery Bin shows as the title
   data: { type: mongoose.Schema.Types.Mixed, default: {} },  // snapshot used to restore the item
   deletedAt: { type: Date, default: Date.now },

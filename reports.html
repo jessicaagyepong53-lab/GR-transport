@@ -237,6 +237,56 @@
     .header { gap: 12px; }
     .footer-note { font-size: 0.68rem; }
   }
+  @media print {
+    @page { size: landscape; margin: 12mm; }
+    :root {
+      --bg:#fff;--bg2:#fff;--bg3:#fff;--card:#fff;--border:#bbb;
+      --accent:#8a5700;--accent2:#a33b00;--green:#146b3a;--red:#a51f1a;
+      --blue:#145ca0;--purple:#5733a3;--text:#111;--muted:#555;--label:#333;
+    }
+    body { background:#fff; color:#111; min-height:0; }
+    body::before { display:none; }
+    .wrapper { max-width:none; padding:0; margin:0; }
+    .controls,.back-btn,.dm-modal-overlay,.toast,.dm-toolbar,.dm-pagination { display:none !important; }
+    .chart-card,.annual-summary,.pbal-section,.salary-section,
+    .summary-card,.pulse-card,.data-mgmt,.pbal-truck,.qtax-year-card,.qtax-quarter-card,.salary-row {
+      background:#fff !important;
+      border-color:#bbb !important;
+      color:#111 !important;
+      box-shadow:none !important;
+      animation:none !important;
+    }
+    .summary-card,.pulse-card,.pbal-truck,.qtax-year-card,.qtax-quarter-card,.salary-row {
+      break-inside:avoid;
+      page-break-inside:avoid;
+    }
+    .page-title,.card-title,.pulse-section-heading h2,.pulse-title,.summary-value,
+    .pulse-value-period,.pbal-truck-id,.qtax-year-title,.qtax-value,.qtax-grand-total strong,
+    .salary-save,.salary-del,.qtax-save { color:#111 !important; }
+    .page-title { -webkit-text-fill-color:#111; background:none; }
+    .pulse-section-heading::after { background:#bbb; }
+    .chart-card > div[style*="overflow-x"],.annual-summary > div[style*="overflow-x"] {
+      overflow:visible !important;
+    }
+    #dataMgmtSection { display:block !important; }
+    #dataMgmtSection > div[style*="overflow-x"] { overflow:visible !important; }
+    .ranking-table,.summary-table { width:100%; }
+    .ranking-table thead,.summary-table thead { display:table-header-group; }
+    .ranking-table tr,.summary-table tr { break-inside:avoid; page-break-inside:avoid; }
+    .dm-table { width:100%; }
+    .dm-table thead { display:table-header-group; }
+    .dm-table tr { break-inside:avoid; page-break-inside:avoid; }
+    .dm-table th:last-child,.dm-table td:last-child { display:none; }
+    .dm-table td { white-space:normal; overflow:visible; text-overflow:clip; }
+    .dm-table td[style*="max-width"] { max-width:none !important; }
+    .salary-save,.salary-del,.qtax-save { display:none !important; }
+    .salary-row { grid-template-columns:1.1fr 0.7fr 0.55fr; }
+    input,select,textarea {
+      background:#fff !important;
+      color:#111 !important;
+      border-color:#bbb !important;
+    }
+  }
 </style>
 </head>
 <body>
@@ -260,6 +310,7 @@
       </select>
     </div>
     <div class="export-btns">
+      <a href="business-intelligence.html" class="export-btn"><i class="fa-solid fa-brain"></i>Business Intelligence</a>
       <a id="csvLink" class="export-btn"><i class="fa-solid fa-file-csv"></i>Export CSV</a>
       <a id="jsonLink" class="export-btn"><i class="fa-solid fa-file-code"></i>Export JSON</a>
       <button class="export-btn" onclick="window.print()"><i class="fa-solid fa-print"></i>Print</button>
@@ -432,7 +483,7 @@
   }
 
   // ── DM state ──────────────────────────────────────────────────────────────
-  let dmAll = [], dmFiltered = [], dmPage = 0;
+  let dmAll = [], dmFiltered = [], dmPage = 0, dmPrintMode = false;
   const DM_PER_PAGE = 15;
   let dmEditId = null;
   let dmCurrentYear = null;
@@ -493,10 +544,13 @@
     const pag = document.getElementById('dmPagination');
     if(!body) return;
 
-    const total = dmFiltered.length;
+    const rows = dmPrintMode ? dmAll : dmFiltered;
+    const total = rows.length;
     const pages = Math.max(1, Math.ceil(total / DM_PER_PAGE));
-    dmPage = Math.min(dmPage, pages - 1);
-    const slice = dmFiltered.slice(dmPage * DM_PER_PAGE, (dmPage + 1) * DM_PER_PAGE);
+    if (!dmPrintMode) dmPage = Math.min(dmPage, pages - 1);
+    const slice = dmPrintMode
+      ? rows
+      : rows.slice(dmPage * DM_PER_PAGE, (dmPage + 1) * DM_PER_PAGE);
 
     if(!slice.length){
       body.innerHTML = '';
@@ -526,11 +580,20 @@
     }).join('');
 
     // Pagination
-    pag.innerHTML = `
+    pag.innerHTML = dmPrintMode ? '' : `
       <button class="dm-page-btn" onclick="dmGoPage(${dmPage-1})" ${dmPage===0?'disabled':''}>‹ Prev</button>
       <button class="dm-page-btn" onclick="dmGoPage(${dmPage+1})" ${dmPage>=pages-1?'disabled':''}>Next ›</button>
       <span class="dm-page-info">Page ${dmPage+1} of ${pages} &nbsp;·&nbsp; ${total} entries</span>`;
   }
+
+  window.addEventListener('beforeprint', () => {
+    dmPrintMode = true;
+    dmRender();
+  });
+  window.addEventListener('afterprint', () => {
+    dmPrintMode = false;
+    dmRender();
+  });
 
   window.dmGoPage = function(p){ dmPage = p; dmRender(); };
 

@@ -9,6 +9,7 @@ A self-hosted web dashboard for tracking a truck-transport business: weekly inco
 - **Dashboard** (`index.html`) — fleet-wide KPIs, monthly/yearly charts, break-even tracking per truck, a heatmap of net income by truck × year, and a payment tracker for newly purchased trucks.
 - **Weekly Entry** (`weekly.html`) — enter gross income, maintenance cost, and other expenses per truck per ISO week. Drafts are saved locally so unsaved work survives a page refresh.
 - **Reports** (`reports.html`) — year-filterable summary (gross/net/expenditure), truck ranking, an annual summary table, the 26-trucks purchase balance tracker, quarterly income tax, supervisor salary payments, and CSV/JSON export.
+- **Business Intelligence** (`business-intelligence.html`) — administrator-only on-demand reports across Fleet Transport and Equipment Hire, with configurable periods, comparisons, report history, interactive previews, print/PDF, DOCX and XLSX exports.
 - **Settings** (`settings.html`) — driver assignments, per-truck cost configuration, adding new trucks, PIN reset via a recovery key, and a reference-file library (insurance docs, receipts, etc.).
 - **Recovery Bin** (`recovery.html`) — anything deleted (trucks, year entries, weekly entries) is soft-deleted and recoverable for 30 days before automatic permanent removal.
 - **Truck Detail** (`truck.html`) and **Driver Performance** (`driver.html`) — per-truck/per-driver drill-down views.
@@ -17,6 +18,16 @@ A self-hosted web dashboard for tracking a truck-transport business: weekly inco
 ### Access model
 
 The system has exactly one admin role, unlocked with a single PIN (`/api/auth/verify`). The admin login is held in a browser-session cookie and expires after 30 minutes without activity. User activity refreshes the session, and the server rejects expired sessions. Closing the browser ends the session; closing just a tab may not while the browser remains open. Logged-out visitors get a **read-only** view — inputs are disabled and admin-only buttons are hidden via the `data-admin-only` / `data-admin-input` attributes, enforced client-side in `auth-modal.js` / `auth.js` and server-side via `requireAdmin` middleware on every write route. If the PIN is lost, it can be reset with a separate `RECOVERY_KEY` environment variable (`POST /api/settings/pin/reset`).
+
+### Business Intelligence reporting
+
+The Reporting Centre is available from the sidebar and the Reports page. Its catalogue covers financial, business-performance, strategic-management, operational, and forecasting report types. Administrators can choose a reporting period, business unit, available truck or equipment category, comparison dates, and report detail; reports are generated from existing MongoDB records and saved in the same database for searchable, filterable history.
+
+The reporting assistant answers questions about the dashboard, Weekly and Year spreadsheets, reports, application pages, Fleet Transport performance, Equipment Hire, and administrator-authorized business records. General questions use a local Ollama model grounded in a system guide and bounded database summaries; common driver, acquisition, performance, salary, and service lookups retain deterministic record-based answers. Questions and relevant record summaries are sent only to the local Ollama service, never to an external AI provider. The assistant is read-only and cannot edit sheet cells. Dashboard Pulse explanations cover its weekly, monthly, and yearly gross/expense/net comparisons. Reports default to Fleet Transport (trucks only), or can be filtered to Equipment Hire; a combined report is available only when explicitly selected. Optional spelling and grammar proofreading also runs on the local Ollama model. “New truck” lookups filter by purchase year, using the current year by default or an explicitly requested year. Truck acquisition locations and sellers are not stored; operational start dates are not treated as purchase dates, and purchase years may have been defaulted on legacy records. Truck performance comes from annual rollups of weekly records and excludes fleet-wide supervisor salary that is not allocated per truck. The fleet does not have a dedicated structured service log, so service mentions are reported with the recorded ISO week and are not represented as a verified service date. Findings, estimates, assumptions, and missing inputs are identified in each consultancy-style report, which includes narrative analysis, scope/methodology, comparisons, risks/opportunities, recommendations, and a conclusion. The current system has no branch, budget, inventory, supplier, competitor, external-market, or complete balance-sheet data, so reports requiring those inputs disclose the limitation instead of fabricating results. Forecasts are trend-based estimates, not audited projections. Deleted generated reports move to the Recovery Bin and can be restored for 30 days before the standard Trash TTL removes them. Print uses the full report layout and browser print / Save as PDF; DOCX and XLSX downloads include the trend chart (when available), narrative analysis, dated salary schedule, and underlying tables.
+
+To enable the local system assistant and AI proofreading, install Ollama on the same server as the application and run `ollama pull qwen2.5:3b`. The default service URL is `http://127.0.0.1:11434`; configure `OLLAMA_BASE_URL` and `OLLAMA_MODEL` if using a different local Ollama setup. Proofreading checks text after typing pauses and shows suggested corrections for review before applying them. If Ollama or the model is unavailable, the page displays an error rather than silently falling back to browser-only spelling checks.
+
+To enable image requests in Business Intelligence, run `powershell -ExecutionPolicy Bypass -File scripts\install-local-image-generator.ps1` on the Windows computer hosting GR-Transport. The script downloads a pinned stable-diffusion.cpp Vulkan-capable runtime (CPU backend by default) and a one-step SDXS-512 model (about 700 MB total) and verifies both SHA-256 hashes. Image prompts are sent only to the loopback image server; generated PNG files stay in the local image-generation folder. The [quantized model card](https://huggingface.co/concedo/sdxs-512-tinySDdistilled-GGUF) marks the model as `OpenRAIL++`; its base is [IDKiro/sdxs-512-dreamshaper](https://huggingface.co/IDKiro/sdxs-512-dreamshaper). Set `GR_TRANSPORT_IMAGE_HOME`, `GR_TRANSPORT_SD_SERVER_PATH`, `GR_TRANSPORT_SD_MODEL_PATH`, `GR_TRANSPORT_SD_BACKEND`, or `GR_TRANSPORT_IMAGE_OUTPUT_DIR` to override the local defaults.
 
 ---
 
@@ -40,6 +51,7 @@ The system has exactly one admin role, unlocked with a single PIN (`/api/auth/ve
 ├── index.html              # Main dashboard
 ├── weekly.html             # Weekly income/expense entry
 ├── reports.html            # Reports & export
+├── business-intelligence.html # Integrated Business Intelligence reporting centre
 ├── settings.html           # Admin settings
 ├── recovery.html           # Recovery bin (soft-deleted items)
 ├── truck.html               # Single-truck detail view
@@ -58,6 +70,7 @@ The system has exactly one admin role, unlocked with a single PIN (`/api/auth/ve
 │   ├── nav.js                # Injects the sidebar nav on every page
 │   ├── mixer-nav.js           # Injects the Equipment Hire sidebar nav + page gating (see §10.2)
 │   ├── mixer-frontend.js       # mixers.html logic (equipment, contracts, payment/return modal)
+│   ├── business-intelligence.js # Report catalogue UI, preview, history and downloads
 │   ├── dashboard/reports/weekly/settings/recovery/truck/driver/year.js
 ├── server/
 │   ├── index.js              # Express app setup, route mounting, error handling
@@ -66,9 +79,11 @@ The system has exactly one admin role, unlocked with a single PIN (`/api/auth/ve
 │   ├── middleware/rateLimit.js # Shared login/reset lockout logic (Truck Dashboard + Equipment Hire)
 │   ├── models/                # Mongoose schemas (Truck, YearEntry, WeeklyEntry, Equipment, Contract, …)
 │   ├── routes/                # One router per resource (see §5, §10.3)
+│   ├── routes/business-intelligence.js # Administrator-only report API and exports
 │   ├── utils/errors.js        # Shared AppError class, asyncHandler, validators
 │   ├── utils/contractHelpers.js  # Pure payment/client-history logic (see §10.6), unit tested
 │   ├── utils/equipmentHelpers.js # Pure utilization logic (see §10.6), unit tested
+│   ├── utils/businessIntelligence.js # Report catalogue, calculations and local assistant
 │   └── seed.js                # Non-destructive seed script (see §6)
 ├── server.js                  # Local dev entrypoint (node server.js)
 ├── render.yaml                 # Render.com deployment config
@@ -123,10 +138,10 @@ npm run seed
 ### Running tests
 
 ```bash
-node --test server/utils/*.test.js
+node --test server/test/businessIntelligence.test.js
 ```
 
-Covers the pure calculation logic behind the Equipment Hire payment ledger, condition/deposit flagging, client-history aggregation, and utilization math (§10.6/10.7) — no database required. There is no request-level (e.g. supertest) coverage of the Express routes or Mongoose models yet, on either side of the app.
+Covers Business Intelligence report calculations, exports, and an unauthenticated-request check for the protected API — no database required. The repository-wide `npm test` command currently encounters pre-existing helper-test import-path errors in `server/test/contractHelpers.test.js` and `server/test/equipmentHelpers.test.js`.
 
 ---
 
@@ -146,6 +161,7 @@ All endpoints are mounted under `/api`. Endpoints that create/update/delete data
 | Drivers | `/api/drivers` | Driver name/notes/start-dates per truck |
 | Dashboard | `/api/dashboard` | `/full` (everything the dashboard needs in one call), `/kpis`, `/yearly-totals`, `/heatmap` |
 | Reports | `/api/reports` | `/summary` (year-filterable KPIs + ranking), `/export` (CSV/JSON) |
+| Business Intelligence | `/api/business-intelligence` | Admin-only catalogue/options, local request interpretation, report generation, paginated history, report comparison/deletion, DOCX/XLSX downloads |
 | Recovery | `/api/recovery` | List/restore/permanently-delete soft-deleted items |
 | Settings | `/api/settings` | App info, PIN reset, reference-file upload/download/delete |
 
@@ -193,6 +209,7 @@ This is implemented centrally in `server/utils/errors.js`:
 | `SalaryPayment` | Individual dated supervisor salary payments (source of truth for `supervisorSalary` when present) |
 | `QuarterlyTax` | Per-quarter income tax amounts |
 | `ReferenceFile` | Uploaded documents (insurance, receipts, etc.), stored as binary in MongoDB |
+| `GeneratedReport` | Saved Business Intelligence report snapshots, parameters, category, and generation timestamps |
 | `Trash` | Soft-deleted items with a 30-day expiry, restorable via the Recovery Bin |
 
 The Equipment Hire subsystem's models (`Equipment`, `Contract`) are documented separately in §10.4.

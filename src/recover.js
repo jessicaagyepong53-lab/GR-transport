@@ -73,12 +73,14 @@ function renderTrash() {
       : item.type === 'weeklyEntry' ? 'entry'
       : item.type === 'salaryPayment' ? 'entry'
       : item.type === 'referenceFile' ? 'entry'
+      : item.type === 'generatedReport' ? 'entry'
       : 'year';
     const typeLabel = item.type === 'truck' ? 'Truck'
       : item.type === 'yearEntry' ? 'Year Entry'
       : item.type === 'weeklyEntry' ? 'Weekly Entry'
       : item.type === 'salaryPayment' ? 'Salary Payment'
       : item.type === 'referenceFile' ? 'Reference File'
+      : item.type === 'generatedReport' ? 'Generated Report'
       : item.type;
     const dateStr = new Date(item.deletedAt).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
 
@@ -97,6 +99,8 @@ function renderTrash() {
       const parts = [item.data.mimeType || 'File', item.data.category || 'General'];
       if (item.data.subheading) parts.push(item.data.subheading);
       detail = parts.join(' · ') + (item.data.hasContent === false ? ' · <span style="color:var(--red)">content missing, cannot restore</span>' : '');
+    } else if (item.type === 'generatedReport' && item.data) {
+      detail = `${item.data.category || 'Report'} · ${item.data.startDate || '—'} to ${item.data.endDate || '—'}`;
     } else if (item.data) {
       detail = JSON.stringify(item.data).slice(0, 120);
     }

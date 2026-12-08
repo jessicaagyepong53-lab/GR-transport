@@ -7,6 +7,7 @@ const MonthlyEntry = require('../models/MonthlyEntry');
 const ExpenseBreakdown = require('../models/ExpenseBreakdown');
 const SalaryPayment = require('../models/SalaryPayment');
 const ReferenceFile = require('../models/ReferenceFile');
+const GeneratedReport = require('../models/GeneratedReport');
 const { requireAdmin } = require('../middleware/auth');
 const { asyncHandler, AppError, toObjectId } = require('../utils/errors');
 
@@ -22,6 +23,15 @@ router.get('/', asyncHandler(async (req, res) => {
     if (item.type === 'referenceFile' && data && data.content) {
       const { content, ...rest } = data;
       data = { ...rest, hasContent: true };
+    } else if (item.type === 'generatedReport' && data?.generatedReport) {
+      const report = data.generatedReport;
+      data = {
+        category: report.category,
+        reportType: report.reportType,
+        startDate: report.parameters?.startDate,
+        endDate: report.parameters?.endDate,
+        generatedAt: report.createdAt
+      };
     }
     return {
       _id: item._id,
@@ -155,6 +165,13 @@ router.post('/:id/restore', requireAdmin, asyncHandler(async (req, res) => {
       subheading: rf.subheading || '',
       notes: rf.notes || ''
     });
+  } else if (item.type === 'generatedReport') {
+    const report = item.data?.generatedReport;
+    if (!report || !report.title || !report.category || !report.reportType || !report.parameters || !report.report) {
+      throw new AppError('This report snapshot is incomplete and cannot be restored', 400);
+    }
+    const restoredReport = new GeneratedReport(report);
+    await restoredReport.save({ timestamps: false });
   }
 
   await item.deleteOne();

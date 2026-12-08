@@ -58,6 +58,7 @@ app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/expenses', require('./routes/expenses'));
 app.use('/api/recovery', require('./routes/recovery'));
 app.use('/api/reports', require('./routes/reports'));
+app.use('/api/business-intelligence', require('./routes/business-intelligence'));
 app.use('/api/drivers', require('./routes/drivers'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/mixer-auth', require('./routes/mixerAuth'));
